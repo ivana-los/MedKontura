@@ -32,11 +32,6 @@ app.add_middleware(
 for module in (scans, segmentation, contours, insights):
     app.include_router(module.router)
 
-@app.middleware("http")
-async def password(request: Request, call_next):
-    ok = "Basic " + base64.b64encode(f"demo:{os.environ['DEMO_PASSWORD']}".encode()).decode()
-    if not secrets.compare_digest(request.headers.get("authorization", "").encode(), ok.encode()):
-        return Response(status_code=401, headers={"WWW-Authenticate": "Basic"})
-    return await call_next(request)
+
 
 app.mount("/", StaticFiles(directory=config.REPO_ROOT / "frontend" / "dist", html=True), name="web")
