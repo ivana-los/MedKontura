@@ -174,11 +174,11 @@ export default function CTViewer({ slices, modality, currentIndex, onIndexChange
       {stackReady && (
         <>
           <div className="pointer-events-none absolute left-3 top-3 font-mono text-[11.5px] leading-5 text-slate-300/90">
-            <div>Slice {currentIndex + 1} / {slices.length}</div>
+            <div>Слајс {currentIndex + 1} / {slices.length}</div>
             <div className="text-slate-400">{modality}</div>
           </div>
           <div className="pointer-events-none absolute bottom-2 left-3 text-[11px] text-slate-500">
-            wheel: slices · left: tool · middle: pan · right: zoom
+            тркалце: слајдови · лев клик: алатка · среден: помести · десен: зум
           </div>
           {voi && (
             <div className="pointer-events-none absolute right-3 top-3 text-right font-mono text-[11.5px] leading-5 text-slate-300/90">
@@ -192,7 +192,7 @@ export default function CTViewer({ slices, modality, currentIndex, onIndexChange
       {!stackReady && !error && (
         <div className="absolute inset-0 grid place-items-center text-sm text-muted">
           <div className="flex items-center gap-2">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading images…
+            <Loader2 className="h-4 w-4 animate-spin" /> Се вчитуваат сликите…
           </div>
         </div>
       )}

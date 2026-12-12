@@ -113,14 +113,14 @@ export default function FileUpload({ onUploaded }: Props) {
             <div className="grid h-14 w-14 place-items-center rounded-2xl border border-line bg-panel-2 text-accent">
               <FileUp className="h-7 w-7" />
             </div>
-            <div className="font-semibold">Drop DICOM files or a folder here</div>
-            <div className="text-[13px] text-muted">A CT series (.dcm) - multiple files are supported</div>
+            <div className="font-semibold">Повлечете DICOM фајлови или папка тука</div>
+            <div className="text-[13px] text-muted">CT серија (.dcm), повеќе фајлови</div>
             <div className="mt-2 flex flex-wrap justify-center gap-2">
               <button className="btn btn-primary" onClick={() => filesInput.current?.click()}>
-                <FileUp className="h-4 w-4" /> Choose files
+                <FileUp className="h-4 w-4" /> Избери фајлови
               </button>
               <button className="btn" onClick={() => folderInput.current?.click()}>
-                <FolderOpen className="h-4 w-4" /> Choose folder
+                <FolderOpen className="h-4 w-4" /> Избери папка
               </button>
             </div>
           </div>
@@ -128,7 +128,7 @@ export default function FileUpload({ onUploaded }: Props) {
 
         {phase === 'reading' && (
           <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted">
-            <Loader2 className="h-4 w-4 animate-spin" /> Reading DICOM headers…
+            <Loader2 className="h-4 w-4 animate-spin" /> Се читаат DICOM податоците…
           </div>
         )}
 
@@ -142,7 +142,7 @@ export default function FileUpload({ onUploaded }: Props) {
                 </div>
               </div>
               {phase === 'ready' && (
-                <button className="text-muted hover:text-white" onClick={reset} aria-label="Remove files">
+                <button className="text-muted hover:text-white" onClick={reset} aria-label="Отстрани фајлови">
                   <X className="h-5 w-5" />
                 </button>
               )}
@@ -170,7 +170,7 @@ export default function FileUpload({ onUploaded }: Props) {
             {phase === 'uploading' ? (
               <div>
                 <div className="mb-1.5 flex justify-between font-mono text-xs text-muted">
-                  <span>Uploading to backend…</span>
+                  <span>Се качува…</span>
                   <span>{progress}%</span>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-bg">

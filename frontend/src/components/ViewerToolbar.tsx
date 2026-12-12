@@ -14,9 +14,9 @@ interface Props {
 }
 
 const TOOLS: { id: ViewerTool; label: string; Icon: typeof Hand }[] = [
-  { id: 'windowLevel', label: 'Window / Level', Icon: Contrast },
-  { id: 'pan', label: 'Pan', Icon: Hand },
-  { id: 'zoom', label: 'Zoom', Icon: ZoomIn },
+  { id: 'windowLevel', label: 'Контраст', Icon: Contrast },
+  { id: 'pan', label: 'Помести', Icon: Hand },
+  { id: 'zoom', label: 'Зум', Icon: ZoomIn },
 ]
 
 const iconBtn =
@@ -31,7 +31,7 @@ export default function ViewerToolbar({ apiRef, tool, onToolChange, showContour,
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-panel px-3 py-2">
-      <div className="flex items-center gap-1 rounded-lg border border-line p-0.5" role="group" aria-label="Mouse tool">
+      <div className="flex items-center gap-1 rounded-lg border border-line p-0.5" role="group" aria-label="Алатка">
         {TOOLS.map(({ id, label, Icon }) => (
           <button
             key={id}
@@ -46,28 +46,28 @@ export default function ViewerToolbar({ apiRef, tool, onToolChange, showContour,
       </div>
 
       <div className="flex items-center gap-1">
-        <button className={iconBtn} title="Zoom in" onClick={() => apiRef.current?.zoomBy(1.25)}>
+        <button className={iconBtn} title="Зголеми" onClick={() => apiRef.current?.zoomBy(1.25)}>
           <ZoomIn className="h-4 w-4" />
         </button>
-        <button className={iconBtn} title="Zoom out" onClick={() => apiRef.current?.zoomBy(0.8)}>
+        <button className={iconBtn} title="Намали" onClick={() => apiRef.current?.zoomBy(0.8)}>
           <ZoomOut className="h-4 w-4" />
         </button>
-        <button className={iconBtn} title="Fit to screen" onClick={() => apiRef.current?.resetView()}>
+        <button className={iconBtn} title="Вклопи" onClick={() => apiRef.current?.resetView()}>
           <Maximize className="h-4 w-4" />
         </button>
-        <button className={iconBtn} title="Invert" onClick={() => apiRef.current?.invert()}>
+        <button className={iconBtn} title="Инвертирај" onClick={() => apiRef.current?.invert()}>
           <SunMoon className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="flex items-center gap-1" role="group" aria-label="Window presets">
+      <div className="flex items-center gap-1" role="group" aria-label="Прикази">
         {WINDOW_PRESETS.map((p) => (
           <button key={p.id} className="rounded-md px-2 py-1 text-xs text-slate-300 hover:bg-panel-2 hover:text-white" onClick={() => apiRef.current?.setPreset(p.id)} title={`W ${p.width} / L ${p.center}`}>
             {p.label}
           </button>
         ))}
         <button className="rounded-md px-2 py-1 text-xs text-muted hover:bg-panel-2 hover:text-white" onClick={() => apiRef.current?.setPreset('reset')}>
-          Reset
+          Врати
         </button>
       </div>
 
@@ -75,9 +75,9 @@ export default function ViewerToolbar({ apiRef, tool, onToolChange, showContour,
         className={`ml-auto inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs ${showContour ? 'text-accent' : 'text-muted'} hover:bg-panel-2 disabled:opacity-40`}
         disabled={!contourAvailable}
         onClick={onToggleContour}
-        title="Show / hide contour"
+        title="Прикажи или скриј контура"
       >
-        {showContour ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />} Contour
+        {showContour ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />} Контура
       </button>
 
     </div>

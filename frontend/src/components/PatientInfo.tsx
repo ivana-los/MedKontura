@@ -17,30 +17,30 @@ export default function PatientInfo({ scan }: { scan: Scan }) {
     <div className="space-y-5">
       <section>
         <h3 className="section-title flex items-center gap-1.5">
-          <User className="h-3.5 w-3.5" /> Patient
+          <User className="h-3.5 w-3.5" /> Пациент
         </h3>
         <dl>
-          <Row k="Name" v={patient.name} />
+          <Row k="Име" v={patient.name} />
           <Row k="ID" v={patient.id} />
-          <Row k="Sex" v={patient.sex} />
-          <Row k="Birth date" v={patient.birthDate} />
+          <Row k="Пол" v={patient.sex} />
+          <Row k="Датум на раѓање" v={patient.birthDate} />
         </dl>
       </section>
 
       <section>
         <h3 className="section-title flex items-center gap-1.5">
-          <ScanLine className="h-3.5 w-3.5" /> Scan
+          <ScanLine className="h-3.5 w-3.5" /> Снимка
         </h3>
         <dl>
-          <Row k="Modality" v={meta.modality} />
-          <Row k="Study date" v={meta.studyDate} />
-          <Row k="Study" v={meta.studyDescription} />
-          <Row k="Series" v={meta.seriesDescription} />
-          <Row k="Slices" v={String(slices.length)} />
-          <Row k="Matrix" v={`${geometry.columns} × ${geometry.rows}`} />
-          <Row k="Pixel spacing" v={`${geometry.pixelSpacing[1].toFixed(2)} × ${geometry.pixelSpacing[0].toFixed(2)} mm`} />
-          <Row k="Slice spacing" v={`${geometry.sliceSpacing.toFixed(2)} mm`} />
-          <Row k="Scan ID" v={scan.scanId} />
+          <Row k="Модалитет" v={meta.modality} />
+          <Row k="Датум на студија" v={meta.studyDate} />
+          <Row k="Студија" v={meta.studyDescription} />
+          <Row k="Серија" v={meta.seriesDescription} />
+          <Row k="Слајдови" v={String(slices.length)} />
+          <Row k="Матрица" v={`${geometry.columns} × ${geometry.rows}`} />
+          <Row k="Растојание на пиксели" v={`${geometry.pixelSpacing[1].toFixed(2)} × ${geometry.pixelSpacing[0].toFixed(2)} mm`} />
+          <Row k="Растојание на слајдови" v={`${geometry.sliceSpacing.toFixed(2)} mm`} />
+          <Row k="ID на снимка" v={scan.scanId} />
         </dl>
       </section>
     </div>

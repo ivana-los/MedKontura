@@ -107,9 +107,9 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
           </span>
           MedContour AI
         </div>
-        <div className="hidden text-[11.5px] text-muted md:block">Prototype - not clinically validated, not for diagnostic use</div>
+        <div className="hidden text-[11.5px] text-muted md:block">Прототип. Не е клинички валидиран и не е за дијагностика.</div>
         <button className="btn" onClick={onNewScan}>
-          <FilePlus2 className="h-4 w-4" /> New scan
+          <FilePlus2 className="h-4 w-4" /> Нова снимка
         </button>
       </header>
 
@@ -117,7 +117,13 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
         {/* LEFT */}
         <aside className="order-2 space-y-6 overflow-y-auto border-line bg-panel p-4 lg:order-1 lg:border-r">
           <PatientInfo scan={scan} />
-          <OrganSelector selected={seg.organ} onSelect={seg.setOrgan} statuses={seg.organStatuses} />
+          <OrganSelector selected={seg.organ} onSelect={seg.setOrgan}
+            statuses={seg.organStatuses}
+            busy={seg.busy}
+            hidden={hidden}
+            onToggleHidden={(id) => setHidden((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]))}
+            onGenerate={seg.generateMany}
+          />
         </aside>
 
         {/* CENTER */}
@@ -167,9 +173,6 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
             scanId={scan.scanId}
             busy={seg.busy}
             hasResult={seg.segmentation !== null && seg.status !== 'rejected'}
-            hidden={hidden}
-            onToggle={(id) => setHidden((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]))}
-            onGenerate={seg.generateMany}
             onSave={seg.saveDraft}
             onImage={downloadImage}
             onGoToSlice={(i) => goTo(scan.sliceMap.toLocal[i])}

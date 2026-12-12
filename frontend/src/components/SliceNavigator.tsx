@@ -17,7 +17,7 @@ export default function SliceNavigator({ index, total, onChange, contourSlices, 
 
   return (
     <div className="flex items-center gap-3 border-t border-line bg-panel px-4 py-3">
-      <button className="btn !px-2 !py-1.5" onClick={() => onChange(clamp(index - 1))} disabled={index <= 0} aria-label="Previous slice">
+      <button className="btn !px-2 !py-1.5" onClick={() => onChange(clamp(index - 1))} disabled={index <= 0} aria-label="Претходен слајс">
         <ChevronLeft className="h-4 w-4" />
       </button>
 
@@ -35,11 +35,11 @@ export default function SliceNavigator({ index, total, onChange, contourSlices, 
           value={index}
           onChange={(e) => onChange(Number(e.target.value))}
           className="relative w-full"
-          aria-label="Slice"
+          aria-label="Слајс"
         />
       </div>
 
-      <button className="btn !px-2 !py-1.5" onClick={() => onChange(clamp(index + 1))} disabled={index >= max} aria-label="Next slice">
+      <button className="btn !px-2 !py-1.5" onClick={() => onChange(clamp(index + 1))} disabled={index >= max} aria-label="Следен слајс">
         <ChevronRight className="h-4 w-4" />
       </button>
 

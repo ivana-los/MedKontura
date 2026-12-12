@@ -10,13 +10,13 @@ export default function UploadPage({ onUploaded }: { onUploaded: (scan: Scan) =>
           <Activity className="h-6 w-6" />
         </div>
         <h1 className="text-3xl font-bold tracking-tight">MedContour AI</h1>
-        <p className="mt-2 max-w-md text-muted">Upload a CT scan, generate organ contours with AI, then review and refine them.</p>
+        <p className="mt-2 max-w-md text-muted">Качете CT снимка, генерирајте контури со AI, па проверете и поправете ги.</p>
       </div>
 
       <FileUpload onUploaded={onUploaded} />
 
       <p className="max-w-md text-center text-[11.5px] leading-relaxed text-muted">
-        Hackathon prototype. Not clinically validated and not a medical device - not for diagnostic or treatment decisions.
+        Хакатонски прототип. Не е медицинско средство и не е за дијагноза или терапија.
       </p>
     </div>
   )

@@ -107,9 +107,9 @@ export function destroyStackViewport(): void {
 }
 
 export const WINDOW_PRESETS = [
-  { id: 'soft', label: 'Soft tissue', width: 400, center: 40 },
-  { id: 'lung', label: 'Lung', width: 1500, center: -600 },
-  { id: 'bone', label: 'Bone', width: 1800, center: 400 },
+  { id: 'soft', label: 'Меко ткиво', width: 400, center: 40 },
+  { id: 'lung', label: 'Бели дробови', width: 1500, center: -600 },
+  { id: 'bone', label: 'Коски', width: 1800, center: 400 },
 ] as const
 
 export function setWindowLevel(vp: Types.IStackViewport, width: number, center: number): void {
