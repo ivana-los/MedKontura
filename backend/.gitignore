@@ -1,0 +1,11 @@
+.env
+*.db
+uploads/*
+!uploads/.gitkeep
+__pycache__/
+.pytest_cache/
+.venv/
+*.dcm
+*.nii
+*.nii.gz
+sample_ct/

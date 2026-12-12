@@ -1,9 +1,10 @@
-fastapi
-uvicorn[standard]
-sqlalchemy
-pydantic
-python-multipart
-SimpleITK
-numpy
-nibabel
-scikit-image
+fastapi>=0.115          # REST API
+uvicorn[standard]>=0.30 # сервер (вклучува и читање .env)
+sqlalchemy>=2.0         # ORM за базата (SQLite е вграден во Python)
+pydantic>=2.7           # валидација на барања/одговори
+python-multipart>=0.0.9 # прикачување датотеки
+SimpleITK>=2.3          # DICOM/NIfTI и геометрија на сликата
+numpy>=1.26             # обработка на маски
+scikit-image>=0.22      # маска <-> контурни точки
+pytest>=8               # тестови
+httpx>=0.27             # TestClient за тестовите
