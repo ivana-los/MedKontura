@@ -1,0 +1,51 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+
+interface Props {
+  index: number
+  total: number
+  onChange: (index: number) => void
+  /** slices that have a contour for the selected organ (drawn as ticks on the track) */
+  contourSlices: number[]
+  color: string
+}
+
+/** Bottom bar: slice slider with current / total number. Ticks show where the contour exists. */
+export default function SliceNavigator({ index, total, onChange, contourSlices, color }: Props) {
+  const max = Math.max(0, total - 1)
+  const clamp = (i: number) => Math.min(max, Math.max(0, i))
+  const pct = (i: number) => (max === 0 ? 0 : (i / max) * 100)
+
+  return (
+    <div className="flex items-center gap-3 border-t border-line bg-panel px-4 py-3">
+      <button className="btn !px-2 !py-1.5" onClick={() => onChange(clamp(index - 1))} disabled={index <= 0} aria-label="Previous slice">
+        <ChevronLeft className="h-4 w-4" />
+      </button>
+
+      <div className="relative flex-1">
+        {/* contour ticks */}
+        <div className="pointer-events-none absolute inset-x-[7px] top-1/2 h-1.5 -translate-y-1/2" aria-hidden>
+          {contourSlices.map((s) => (
+            <span key={s} className="absolute top-0 h-full w-px opacity-60" style={{ left: `${pct(s)}%`, background: color }} />
+          ))}
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={max}
+          value={index}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="relative w-full"
+          aria-label="Slice"
+        />
+      </div>
+
+      <button className="btn !px-2 !py-1.5" onClick={() => onChange(clamp(index + 1))} disabled={index >= max} aria-label="Next slice">
+        <ChevronRight className="h-4 w-4" />
+      </button>
+
+      <div className="w-28 text-right font-mono text-xs text-slate-300">
+        <span className="text-white">{index + 1}</span> / {total}
+      </div>
+    </div>
+  )
+}
