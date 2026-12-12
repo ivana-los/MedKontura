@@ -4,6 +4,7 @@ import { Activity, FilePlus2 } from 'lucide-react'
 import CTViewer, { type ViewerApi } from '../components/CTViewer'
 import ContourEditor from '../components/ContourEditor'
 import ContourOverlay from '../components/ContourOverlay'
+import InsightsPanel from '../components/InsightsPanel'
 import OrganSelector from '../components/OrganSelector'
 import PatientInfo from '../components/PatientInfo'
 import SegmentationPanel from '../components/SegmentationPanel'
@@ -11,8 +12,9 @@ import SliceNavigator from '../components/SliceNavigator'
 import ViewerToolbar from '../components/ViewerToolbar'
 import { useSegmentation } from '../hooks/useSegmentation'
 import { useViewportTick } from '../hooks/useViewportTick'
-import type { Polygon, Scan, ViewerTool } from '../types'
-import { getOrgan } from '../utils/organs'
+import { imageToCanvas } from '../utils/projection'
+import type { OrganId, Polygon, Scan, ViewerTool } from '../types'
+import { getOrgan, ORGANS } from '../utils/organs'
 
 const NO_POLYGONS: Polygon[] = []
 
@@ -39,6 +41,43 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
   const contourSlices = Object.entries(seg.segmentation?.slices ?? {})
     .filter(([, polys]) => polys.length > 0)
     .map(([k]) => Number(k))
+
+  const [hidden, setHidden] = useState<OrganId[]>([])
+
+  // every other organ that has a result and is not hidden
+  const others = ORGANS.filter((o) => {
+    const st = seg.states[o.id]
+    return o.id !== seg.organ && !hidden.includes(o.id) && st.seg && ['ready', 'editing', 'accepted'].includes(st.status)
+  }).map((o) => ({ ...o, polygons: seg.states[o.id].seg?.slices[index] ?? NO_POLYGONS }))
+
+  const downloadImage = () => {
+    if (!viewport) return
+    const source = viewport.getCanvas()
+    const out = document.createElement('canvas')
+    out.width = source.width
+    out.height = source.height
+    const ctx = out.getContext('2d')!
+    ctx.drawImage(source, 0, 0)
+    const ratio = source.width / source.clientWidth
+    const layers = [...others, ...(showContour && !hidden.includes(seg.organ) ? [{ color: organ.color, polygons }] : [])]
+    for (const layer of layers) {
+      ctx.strokeStyle = layer.color
+      ctx.lineWidth = 2 * ratio
+      for (const poly of layer.polygons) {
+        ctx.beginPath()
+        for (const point of poly) {
+          const c = imageToCanvas(viewport, point)
+          if (c) ctx.lineTo(c[0] * ratio, c[1] * ratio)
+        }
+        ctx.closePath()
+        ctx.stroke()
+      }
+    }
+    const link = document.createElement('a')
+    link.href = out.toDataURL('image/png')
+    link.download = `slice_${index + 1}_${seg.status === 'accepted' ? 'approved' : 'draft'}.png`
+    link.click()
+  }
 
   const goTo = useCallback((i: number) => setIndex(Math.min(total - 1, Math.max(0, i))), [total])
 
@@ -100,7 +139,10 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
               apiRef={apiRef}
               onViewportChange={setViewport}
             >
-              <ContourOverlay viewport={viewport} polygons={polygons} color={organ.color} visible={showContour && !editing} tick={tick} />
+              <ContourOverlay viewport={viewport} polygons={polygons} color={organ.color} visible={showContour && !editing && !hidden.includes(seg.organ)} tick={tick} />
+              {others.map((o) => (
+                <ContourOverlay key={o.id} viewport={viewport} polygons={o.polygons} color={o.color} visible={showContour} tick={tick} />
+              ))}
               {viewport && editing && (
                 <ContourEditor
                   key={`${index}-${drawing}`} // remount = discard any unfinished contour
@@ -121,6 +163,18 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
 
         {/* RIGHT */}
         <aside className="order-3 overflow-y-auto border-line bg-panel p-4 lg:border-l">
+          <InsightsPanel
+            scanId={scan.scanId}
+            busy={seg.busy}
+            hasResult={seg.segmentation !== null && seg.status !== 'rejected'}
+            hidden={hidden}
+            onToggle={(id) => setHidden((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]))}
+            onGenerate={seg.generateMany}
+            onSave={seg.saveDraft}
+            onImage={downloadImage}
+            onGoToSlice={(i) => goTo(scan.sliceMap.toLocal[i])}
+            version={seg.saved}
+          />
           <SegmentationPanel
             scan={scan}
             organ={seg.organ}

@@ -3,9 +3,14 @@ from sqlalchemy.orm import Session
 
 from .. import schemas
 from ..database import get_db
-from ..services import contour_service, scan_service, segmentation_service
+from ..services import metrics_service, contour_service, scan_service, segmentation_service
 
 router = APIRouter(prefix="/api", tags=["segmentation"])
+
+
+@router.get("/metrics/{scan_id}")
+def metrics(scan_id: str, db: Session = Depends(get_db)):
+    return metrics_service.scan_metrics(db, scan_id)
 
 
 @router.post("/segment", response_model=schemas.SegmentOut)

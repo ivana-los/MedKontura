@@ -132,7 +132,11 @@ export async function listContours(scan: Scan): Promise<Segmentation[]> {
  * changed polygons -> PUT, new ones -> POST, removed ones -> DELETE. Polygons are matched with the
  * stored ones by position within their slice.
  */
-export async function approveSegmentation(seg: Segmentation, scan: Scan): Promise<void> {
+export async function approveSegmentation(
+  seg: Segmentation,
+  scan: Scan,
+  status: 'approved' | 'edited' = 'approved',
+): Promise<void> {
   const jobs: Array<() => Promise<unknown>> = []
   const sliceIds = new Set([...Object.keys(seg.slices), ...Object.keys(seg.remote)].map(Number))
 
@@ -143,8 +147,8 @@ export async function approveSegmentation(seg: Segmentation, scan: Scan): Promis
       const poly = local[k]
       const old = stored[k]
       if (poly && old) {
-        if (samePolygon(poly, old.points) && old.status === 'approved') continue
-        const body: ApiContourUpdate = { status: 'approved' }
+        if (samePolygon(poly, old.points) && (status === 'edited' || old.status === 'approved')) continue
+        const body: ApiContourUpdate = { status }
         if (!samePolygon(poly, old.points)) body.points = clampPoints(poly, scan)
         jobs.push(() => http.put(`/api/contours/${old.id}`, body))
       } else if (poly) {
@@ -153,7 +157,7 @@ export async function approveSegmentation(seg: Segmentation, scan: Scan): Promis
           organ: seg.organ,
           slice_index: scan.sliceMap.toBackend[i],
           points: clampPoints(poly, scan),
-          status: 'approved',
+          status,
         }
         jobs.push(() => http.post('/api/contours', body))
       } else if (old) {
@@ -169,3 +173,20 @@ export async function deleteSegmentation(seg: Segmentation): Promise<void> {
   const ids = Object.values(seg.remote).flat().map((c) => c.id)
   await runLimited(ids.map((id) => () => http.delete(`/api/contours/${id}`)))
 }
+
+export interface OrganMetrics {
+  organ: OrganId
+  approved: boolean
+  dice: number | null
+  volume_ml: number
+  delta_ml: number
+  review_slices: number[]
+  truncated: boolean
+}
+
+export async function fetchMetrics(scanId: string) {
+  const { data } = await http.get<{ organs: OrganMetrics[]; estimated_minutes_saved: number }>(`/api/metrics/${scanId}`)
+  return data
+}
+
+export const exportUrl = (scanId: string) => `${BASE_URL}/api/scans/${scanId}/export`

@@ -64,6 +64,41 @@ export function useSegmentation(scan: Scan) {
     }
   }, [organ, patch, scan])
 
+  const generateMany = useCallback(
+    async (ids: OrganId[]) => {
+      setBusy(true)
+      for (const id of ids) {
+        patch(id, { status: 'processing', error: null })
+        try {
+          const seg = await segmentScan(scan, id)
+          patch(id, { status: 'ready', seg, original: cloneSlices(seg.slices) })
+        } catch (e) {
+          patch(id, { status: 'error', error: getErrorMessage(e) })
+        }
+      }
+      setBusy(false)
+    },
+    [patch, scan],
+  )
+
+  const saveDraft = useCallback(async () => {
+    if (!current.seg) return false
+    setBusy(true)
+    try {
+      await approveSegmentation(current.seg, scan, 'edited')
+      const list = await listContours(scan)
+      setSaved(list)
+      const fresh = list.find((s) => s.organ === organ)
+      if (fresh) patch(organ, { seg: fresh, status: fresh.status === 'accepted' ? 'accepted' : 'ready', error: null })
+      return true
+    } catch (e) {
+      patch(organ, { error: getErrorMessage(e) })
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }, [current.seg, organ, patch, scan])
+
   const startEdit = useCallback(() => {
     if (current.seg) patch(organ, { status: 'editing' })
   }, [current.seg, organ, patch])
@@ -156,6 +191,9 @@ export function useSegmentation(scan: Scan) {
     segmentation: current.seg,
     error: current.error,
     organStatuses,
+    states,
+    generateMany,
+    saveDraft,
     saved,
     savedError,
     busy,
