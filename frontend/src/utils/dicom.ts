@@ -1,6 +1,6 @@
 import dicomParser from 'dicom-parser'
 import { wadouri } from '@cornerstonejs/dicom-image-loader'
-import type { PatientMeta, Scan, ScanGeometry, ScanMeta, SliceInfo } from '../types'
+import type { PatientMeta, Scan, ScanGeometry, ScanMeta, SeriesIssues, SliceGap, SliceInfo } from '../types'
 
 interface ParsedFile {
   file: File
@@ -17,6 +17,11 @@ interface ParsedFile {
 }
 
 export type ParsedSeries = Omit<Scan, 'scanId' | 'sliceMap'> & { skipped: number }
+
+/** slices closer than this (mm) are the same position */
+const Z_EPS = 0.05
+/** a step this many times the typical spacing counts as a hole */
+const GAP_RATIO = 1.5
 
 const clean = (s: string | undefined) => (s ?? '').replace(/\^/g, ' ').trim()
 
@@ -89,15 +94,52 @@ export async function parseDicomFiles(files: File[]): Promise<ParsedSeries> {
   }
   const series = [...bySeries.values()].sort((a, b) => b.length - a.length)[0]
 
+  const bySeriesCount = series.length
   const allHaveZ = series.every((s) => s.z !== null)
   series.sort((a, b) => (allHaveZ ? (a.z as number) - (b.z as number) : a.instanceNumber - b.instanceNumber))
 
-  const first = series[0]
+  // ---- duplicates: same SOP UID, or (same position / same instance number) ----
+  const kept: ParsedFile[] = []
+  const seenSop = new Set<string>()
+  for (const s of series) {
+    if (seenSop.has(s.sopUid)) continue
+    const prev = kept[kept.length - 1]
+    if (prev) {
+      const samePos = allHaveZ
+        ? Math.abs((s.z as number) - (prev.z as number)) < Z_EPS
+        : s.instanceNumber > 0 && s.instanceNumber === prev.instanceNumber
+      if (samePos) continue
+    }
+    seenSop.add(s.sopUid)
+    kept.push(s)
+  }
+  const duplicatesRemoved = series.length - kept.length
+
+  const first = kept[0]
   let sliceSpacing = first.sliceThickness ?? 1
-  if (allHaveZ && series.length > 1) {
-    const diffs = series.slice(1).map((s, i) => Math.abs((s.z as number) - (series[i].z as number)))
+  if (kept.length > 1) {
+    const diffs = kept.slice(1).map((s, i) =>
+      allHaveZ ? Math.abs((s.z as number) - (kept[i].z as number)) : Math.abs(s.instanceNumber - kept[i].instanceNumber),
+    )
     const m = median(diffs)
-    if (m > 0) sliceSpacing = m
+    if (allHaveZ && m > 0) sliceSpacing = m
+  }
+
+  // ---- missing slices: any step clearly larger than the typical spacing ----
+  const gaps: SliceGap[] = []
+  if (kept.length > 1) {
+    for (let i = 0; i < kept.length - 1; i++) {
+      const missing = allHaveZ
+        ? Math.round(Math.abs((kept[i + 1].z as number) - (kept[i].z as number)) / sliceSpacing) - 1
+        : kept[i + 1].instanceNumber - kept[i].instanceNumber - 1
+      const step = allHaveZ ? Math.abs((kept[i + 1].z as number) - (kept[i].z as number)) : 0
+      if (missing >= 1 && (!allHaveZ || step > sliceSpacing * GAP_RATIO)) gaps.push({ after: i, missing })
+    }
+  }
+  const issues: SeriesIssues = {
+    duplicatesRemoved,
+    gaps,
+    missingSlices: gaps.reduce((n, g) => n + g.missing, 0),
   }
 
   const geometry: ScanGeometry = {
@@ -105,9 +147,10 @@ export async function parseDicomFiles(files: File[]): Promise<ParsedSeries> {
     columns: first.columns,
     pixelSpacing: first.pixelSpacing ?? [1, 1],
     sliceSpacing,
+    sliceZ: kept.map((s, i) => (allHaveZ ? (s.z as number) : i * sliceSpacing)),
   }
 
-  const slices: SliceInfo[] = series.map((s) => ({
+  const slices: SliceInfo[] = kept.map((s) => ({
     file: s.file,
     imageId: wadouri.fileManager.add(s.file),
     instanceNumber: s.instanceNumber,
@@ -120,6 +163,7 @@ export async function parseDicomFiles(files: File[]): Promise<ParsedSeries> {
     patient: first.patient,
     meta: first.meta,
     geometry,
-    skipped: files.length - series.length,
+    issues,
+    skipped: files.length - bySeriesCount,
   }
 }

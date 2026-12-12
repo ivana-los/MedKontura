@@ -163,6 +163,17 @@ export default function FileUpload({ onUploaded }: Props) {
                 <dt className="text-[11px] text-muted">spacing</dt>
               </div>
             </dl>
+            {series.issues.duplicatesRemoved > 0 && (
+              <p className="mb-2 text-[12.5px] text-warn">
+                {series.issues.duplicatesRemoved} duplicate slice(s) were removed and will not be uploaded.
+              </p>
+            )}
+            {series.issues.missingSlices > 0 && (
+              <p className="mb-2 text-[12.5px] text-warn">
+                About {series.issues.missingSlices} slice(s) are missing in {series.issues.gaps.length} place(s). You can still
+                contour; the volume bridges the gaps and the gaps are marked on the slice bar.
+              </p>
+            )}
             {series.skipped > 0 && (
               <p className="mb-4 text-[12.5px] text-warn">{series.skipped} file(s) were ignored (not DICOM or a different series).</p>
             )}

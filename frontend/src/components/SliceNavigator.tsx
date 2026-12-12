@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import type { SliceGap } from '../types'
 
 interface Props {
   index: number
@@ -7,10 +8,12 @@ interface Props {
   /** slices that have a contour for the selected organ (drawn as ticks on the track) */
   contourSlices: number[]
   color: string
+  /** holes in the series (missing slices), drawn as amber markers */
+  gaps?: SliceGap[]
 }
 
 /** Bottom bar: slice slider with current / total number. Ticks show where the contour exists. */
-export default function SliceNavigator({ index, total, onChange, contourSlices, color }: Props) {
+export default function SliceNavigator({ index, total, onChange, contourSlices, color, gaps = [] }: Props) {
   const max = Math.max(0, total - 1)
   const clamp = (i: number) => Math.min(max, Math.max(0, i))
   const pct = (i: number) => (max === 0 ? 0 : (i / max) * 100)
@@ -26,6 +29,17 @@ export default function SliceNavigator({ index, total, onChange, contourSlices, 
         <div className="pointer-events-none absolute inset-x-[7px] top-1/2 h-1.5 -translate-y-1/2" aria-hidden>
           {contourSlices.map((s) => (
             <span key={s} className="absolute top-0 h-full w-px opacity-60" style={{ left: `${pct(s)}%`, background: color }} />
+          ))}
+        </div>
+        {/* missing-slice markers */}
+        <div className="pointer-events-none absolute inset-x-[7px] top-1/2 h-3 -translate-y-1/2" aria-hidden>
+          {gaps.map((g) => (
+            <span
+              key={g.after}
+              title={`${g.missing} слајс(ови) недостасуваат помеѓу ${g.after + 1} и ${g.after + 2}`}
+              className="absolute top-0 h-full w-[3px] -translate-x-1/2 rounded-sm bg-warn"
+              style={{ left: `${pct(g.after + 0.5)}%` }}
+            />
           ))}
         </div>
         <input

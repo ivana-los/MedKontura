@@ -50,10 +50,30 @@ export interface SliceInfo {
   sopUid: string
 }
 
-/** Local slice order (sorted by Z) <-> backend slice_index (order in geometry.sop_instance_uids). */
+/**
+ * Local slice order (sorted by Z) <-> backend slice_index (order in geometry.sop_instance_uids).
+ * Tolerant of series that differ between viewer and backend (duplicates / missing slices):
+ * a local slice the backend does not know has toBackend = -1, a backend slice the viewer
+ * does not have is simply absent from toLocal (undefined).
+ */
 export interface SliceMap {
   toBackend: number[]
-  toLocal: number[]
+  toLocal: Array<number | undefined>
+}
+
+/** A hole in the series: `missing` slices are absent between local slice `after` and `after + 1`. */
+export interface SliceGap {
+  after: number
+  missing: number
+}
+
+/** Problems found (and handled) while reading the series. */
+export interface SeriesIssues {
+  /** files dropped because they repeat a slice already in the series (same SOP UID / position) */
+  duplicatesRemoved: number
+  /** estimated number of slices missing inside the scanned range */
+  missingSlices: number
+  gaps: SliceGap[]
 }
 
 export interface PatientMeta {
@@ -75,8 +95,10 @@ export interface ScanGeometry {
   columns: number
   /** [row spacing, column spacing] in mm */
   pixelSpacing: [number, number]
-  /** Distance between slices in mm (used for volume) */
+  /** Typical distance between slices in mm */
   sliceSpacing: number
+  /** Z position (mm) of every displayed slice, so volume stays correct across gaps. */
+  sliceZ: number[]
 }
 
 /** A loaded CT series: parsed locally for display, identified on the backend by scanId. */
@@ -87,6 +109,7 @@ export interface Scan {
   meta: ScanMeta
   geometry: ScanGeometry
   sliceMap: SliceMap
+  issues: SeriesIssues
 }
 
 export type ViewerTool = 'windowLevel' | 'pan' | 'zoom'

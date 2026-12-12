@@ -13,7 +13,10 @@ interface Props {
   onGenerate: (ids: OrganId[]) => void
 }
 
-/** Left sidebar: list of anatomical structures. The right-hand badge shows each organ's state. */
+/**
+ * Left sidebar: list of anatomical structures. Clicking a row toggles it (highlighted = selected for
+ * "generate") and shows it in the viewer; the right-hand badge shows each organ's state.
+ */
 export default function OrganSelector({ selected, onSelect, statuses, busy, hidden, onToggleHidden, onGenerate }: Props) {
   const [picked, setPicked] = useState<OrganId[]>([])
   const pick = (id: OrganId) => setPicked((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]))
@@ -24,15 +27,18 @@ export default function OrganSelector({ selected, onSelect, statuses, busy, hidd
         {ORGANS.map((o) => {
           const st = statuses[o.id]
           const active = selected === o.id
+          const isPicked = picked.includes(o.id)
           return (
             <li key={o.id} className="flex items-center gap-2">
-              <input type="checkbox" checked={picked.includes(o.id)} onChange={() => pick(o.id)} aria-label={`Избери ${o.label}`} />
               <button
-                onClick={() => onSelect(o.id)}
-                aria-pressed={active}
+                onClick={() => {
+                  onSelect(o.id) // show this organ in the viewer
+                  pick(o.id) // and add / remove it from the "generate selected" set
+                }}
+                aria-pressed={isPicked}
                 className={`flex min-w-0 flex-1 items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                  active ? 'border-accent bg-accent/10' : 'border-line bg-panel-2 hover:border-slate-500'
-                }`}
+                  isPicked ? 'border-accent bg-accent/10' : 'border-line bg-panel-2 hover:border-slate-500'
+                } ${active ? 'ring-1 ring-accent/60' : ''}`}
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: o.color }} />
                 <span className="min-w-0 flex-1">

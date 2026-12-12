@@ -43,19 +43,34 @@ def get_generator():
         module = importlib.import_module("ai.segmentation.segmentation_pipeline")
         return module.generate_segmentation
     except (ImportError, AttributeError) as error:
-        log.error("AI модулот не може да се вчита: %s", error)
-        raise HTTPException(503, "AI модулот не е достапен")
+        log.exception("AI модулот не може да се вчита")
+        # the real reason (e.g. "No module named 'torch'") goes to the UI, not just the log
+        raise HTTPException(503, f"AI модулот не е достапен: {type(error).__name__}: {error}")
 
 
 def _contours_from_result(result: dict, scan: models.Scan, organ: str):
     """Прифаќа {"mask_path": ...} и/или {"contours": [...]} од AI модулот."""
+    if result.get("status") == "error":
+        raise ValueError(result.get("message") or "AI модулот јави грешка")
+    if result.get("status") == "not_found":
+        raise ValueError("Органот не е пронајден на сликата")
     mask_path = None
     contours = result.get("contours")
     if result.get("mask_path"):
         ct = scan_service.load_ct(Path(scan.file_path))
         mask = sitk.ReadImage(str(result["mask_path"])) > 0
-        # Ја враќа маската на мрежата на CT, и ако AI ја сменил ориентацијата
-        mask = sitk.Resample(mask, ct, sitk.Transform(), sitk.sitkNearestNeighbor, 0, sitk.sitkUInt8)
+        real_index = (result.get("image_info") or {}).get("real_index")
+        if real_index is not None and real_index != list(range(len(real_index))):
+            # Series with missing slices: the AI mask lives on a uniform grid that contains
+            # interpolated slices. Keep only the slices that really exist, so mask index == slice_index.
+            grid = sitk.GetArrayFromImage(mask)
+            if grid.shape[0] <= max(real_index) or len(real_index) != ct.GetSize()[2]:
+                raise ValueError("Маската не се поклопува со слајсовите на CT-то")
+            mask = sitk.GetImageFromArray(grid[real_index].astype(np.uint8))
+            mask.CopyInformation(ct)
+        else:
+            # Ја враќа маската на мрежата на CT, и ако AI ја сменил ориентацијата
+            mask = sitk.Resample(mask, ct, sitk.Transform(), sitk.sitkNearestNeighbor, 0, sitk.sitkUInt8)
         array = sitk.GetArrayFromImage(mask)
         if not array.any():
             raise ValueError("Маската е празна или не се поклопува со CT-то")

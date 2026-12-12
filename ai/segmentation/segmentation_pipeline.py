@@ -25,7 +25,7 @@ def generate_segmentation(scan_path: str, organ: str, fast=None) -> dict:
         log.info("Reading DICOM series...")
         series = read_dicom_series(scan_path)
         check_hu(series.image)
-        case_dir = WORK_DIR / series.series_uid
+        case_dir = WORK_DIR / series.key   # key changes if the slice set changes
 
         with _lock:
             ct_path = case_dir / "ct.nii.gz"
@@ -41,7 +41,10 @@ def generate_segmentation(scan_path: str, organ: str, fast=None) -> dict:
             mask_path = save_nifti(mask, case_dir / f"{organ}.nii.gz")
 
         log.info("Extracting contours...")
-        contours = mask_to_contours(sitk.GetArrayFromImage(mask), series.sop_uids)
+        # Cut the mask back to the slices that really exist: interpolated slices (filled in for
+        # missing positions) never get a contour, and slice_index matches sop_uids / the viewer.
+        contours = mask_to_contours(series.real_slices(sitk.GetArrayFromImage(mask)),
+                                    series.sop_uids)
         img = series.image
         return {
             "organ": organ,
@@ -50,6 +53,10 @@ def generate_segmentation(scan_path: str, organ: str, fast=None) -> dict:
             "coordinate_system": "pixel [x=column, y=row], slice_index is 0-based",
             "image_info": {
                 "series_uid": series.series_uid,
+                "num_slices": len(series.sop_uids),
+                "real_index": series.real_index,   # z index of each real slice inside the mask grid
+                "sop_instance_uids": series.sop_uids,
+                "series_report": series.report.as_dict(),
                 "size_xyz": list(img.GetSize()),
                 "spacing_xyz_mm": list(img.GetSpacing()),
                 "origin_lps_mm": list(img.GetOrigin()),

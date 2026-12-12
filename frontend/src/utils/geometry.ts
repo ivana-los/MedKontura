@@ -12,17 +12,39 @@ export function polygonArea(poly: Polygon): number {
 }
 
 /**
- * Organ volume in cm^3 (= mL):
- *   sum(polygon areas over all slices) [px^2] x row spacing x col spacing [mm^2/px^2] x slice spacing [mm] / 1000
- * Real DICOM spacing is used, so this is a true estimate (not a placeholder).
+ * Organ volume in cm^3 (= mL): sum over slices of  area [px^2] x pixel area [mm^2] x slab thickness [mm] / 1000.
+ * The slab of a slice reaches halfway to each neighbour using the REAL Z positions, so missing slices
+ * are bridged (trapezoid rule) instead of silently dropped. Where the neighbour has no contour the
+ * slab is capped at half a normal spacing, so a gap never inflates the end of an organ.
  */
 export function computeVolumeCm3(slices: SliceContours, geometry: ScanGeometry): number {
-  let areaPx = 0
-  for (const polys of Object.values(slices)) {
-    for (const p of polys) areaPx += polygonArea(p)
-  }
   const [rowSp, colSp] = geometry.pixelSpacing
-  return (areaPx * rowSp * colSp * geometry.sliceSpacing) / 1000
+  const z = geometry.sliceZ
+  const n = z.length
+  const normal = geometry.sliceSpacing
+  const has = (i: number) => (slices[i]?.length ?? 0) > 0
+
+  let mm3 = 0
+  for (const [key, polys] of Object.entries(slices)) {
+    const i = Number(key)
+    if (polys.length === 0) continue
+    let area = 0
+    for (const p of polys) area += polygonArea(p)
+
+    let thickness = normal
+    if (n === 0 || z[i] === undefined) {
+      thickness = normal
+    } else {
+      const half = (j: number) => {
+        if (j < 0 || j >= n) return normal / 2 // end of the scan
+        const d = Math.abs(z[j] - z[i]) / 2
+        return has(j) ? d : Math.min(d, normal / 2)
+      }
+      thickness = half(i - 1) + half(i + 1)
+    }
+    mm3 += area * rowSp * colSp * thickness
+  }
+  return mm3 / 1000
 }
 
 export const countSlicesWithContour = (slices: SliceContours): number =>

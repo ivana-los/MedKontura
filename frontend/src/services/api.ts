@@ -39,17 +39,18 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export async function fetchSliceMap(scanId: string, slices: SliceInfo[]): Promise<SliceMap> {
   const { data } = await http.get<ApiScan>(`/api/scans/${encodeURIComponent(scanId)}`)
   const uids = data.geometry.sop_instance_uids
-  if (uids.length !== slices.length) {
-    throw new Error(`The backend kept ${uids.length} slices but the viewer has ${slices.length}. Re-upload the series.`)
-  }
+  // Match by SOPInstanceUID. A slice that exists only on one side (duplicate dropped, slice the
+  // backend could not use, ...) is tolerated: it just cannot carry a contour.
   const backendIndex = new Map(uids.map((u, i) => [u, i]))
-  const toBackend = slices.map((s) => backendIndex.get(s.sopUid))
-  if (toBackend.some((i) => i === undefined)) {
-    throw new Error('Slice UIDs on the backend do not match the local files. Re-upload the series.')
+  const toBackend = slices.map((s) => backendIndex.get(s.sopUid) ?? -1)
+  if (!toBackend.some((i) => i >= 0)) {
+    throw new Error('None of the slices on the backend match the local files. Re-upload the series.')
   }
-  const toLocal: number[] = []
-  ;(toBackend as number[]).forEach((b, local) => (toLocal[b] = local))
-  return { toBackend: toBackend as number[], toLocal }
+  const toLocal: Array<number | undefined> = []
+  toBackend.forEach((b, local) => {
+    if (b >= 0) toLocal[b] = local
+  })
+  return { toBackend, toLocal }
 }
 
 /* ---------- mapping between backend JSON and app types ---------- */
@@ -152,10 +153,12 @@ export async function approveSegmentation(
         if (!samePolygon(poly, old.points)) body.points = clampPoints(poly, scan)
         jobs.push(() => http.put(`/api/contours/${old.id}`, body))
       } else if (poly) {
+        const backendIndex = scan.sliceMap.toBackend[i]
+        if (backendIndex === undefined || backendIndex < 0) continue // slice unknown to the backend
         const body: ApiContourCreate = {
           scan_id: seg.scanId,
           organ: seg.organ,
-          slice_index: scan.sliceMap.toBackend[i],
+          slice_index: backendIndex,
           points: clampPoints(poly, scan),
           status,
         }

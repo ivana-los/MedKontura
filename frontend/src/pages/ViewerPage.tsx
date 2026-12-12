@@ -164,7 +164,7 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
               )}
             </CTViewer>
           </div>
-          <SliceNavigator index={index} total={total} onChange={goTo} contourSlices={contourSlices} color={organ.color} />
+          <SliceNavigator index={index} total={total} onChange={goTo} contourSlices={contourSlices} color={organ.color} gaps={scan.issues.gaps} />
         </main>
 
         {/* RIGHT */}
@@ -175,7 +175,10 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
             hasResult={seg.segmentation !== null && seg.status !== 'rejected'}
             onSave={seg.saveDraft}
             onImage={downloadImage}
-            onGoToSlice={(i) => goTo(scan.sliceMap.toLocal[i])}
+            onGoToSlice={(i) => {
+              const local = scan.sliceMap.toLocal[i]
+              if (local !== undefined) goTo(local)
+            }}
             version={seg.saved}
           />
           <SegmentationPanel

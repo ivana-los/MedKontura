@@ -8,8 +8,8 @@ export interface OrganDef {
 }
 
 export const ORGANS: OrganDef[] = [
-  { id: 'left_lung', label: 'Лево бело дробо', color: '#38bdf8', description: 'Лево на пациентот (десно на сликата)' },
-  { id: 'right_lung', label: 'Десно бело дробо', color: '#34d399', description: 'Десно на пациентот (лево на сликата)' },
+  { id: 'left_lung', label: 'Лево бело дробно крило', color: '#38bdf8', description: 'Лево на пациентот (десно на сликата)' },
+  { id: 'right_lung', label: 'Десно бело дробно крило', color: '#34d399', description: 'Десно на пациентот (лево на сликата)' },
   { id: 'heart', label: 'Срце', color: '#f43f5e', description: 'Срцева сенка' },
   { id: 'esophagus', label: 'Хранопровод', color: '#fbbf24', description: 'Тенка цевчеста структура' },
   { id: 'spinal_cord', label: 'Рбетен мозок', color: '#a78bfa', description: 'Во ’рбетниот канал' },
