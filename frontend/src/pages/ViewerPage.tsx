@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Types } from '@cornerstonejs/core'
-import { Activity, FilePlus2 } from 'lucide-react'
+import { FilePlus2 } from 'lucide-react'
 import CTViewer, { type ViewerApi } from '../components/CTViewer'
 import ContourEditor from '../components/ContourEditor'
 import ContourOverlay from '../components/ContourOverlay'
 import InsightsPanel from '../components/InsightsPanel'
+import Logo from '../components/Logo'
 import OrganSelector from '../components/OrganSelector'
 import PatientInfo from '../components/PatientInfo'
 import PatientInsightsPanel from '../components/PatientInsightsPanel'
@@ -106,12 +107,7 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
   return (
     <div className="flex h-full min-h-screen flex-col lg:h-screen lg:min-h-0">
       <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-bg/80 px-4 backdrop-blur">
-        <div className="flex items-center gap-2.5 font-bold">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-accent to-accent-2 text-on-accent">
-            <Activity className="h-4 w-4" />
-          </span>
-          MedContour AI
-        </div>
+        <Logo className="h-10" compact />
         <div className="hidden text-[11.5px] text-muted md:block">Прототип. Не е клинички валидиран и не е за дијагностика.</div>
         <div className="flex items-center gap-2">
           <ThemeToggle />
