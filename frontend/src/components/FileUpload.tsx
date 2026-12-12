@@ -105,7 +105,7 @@ export default function FileUpload({ onUploaded }: Props) {
           void handleFiles(await collectDroppedFiles(e.dataTransfer))
         }}
         className={`rounded-2xl border-[1.5px] border-dashed p-8 text-center transition-colors ${
-          drag ? 'border-accent bg-accent/5' : 'border-[#34465c] bg-panel'
+          drag ? 'border-accent bg-accent/5' : 'border-line-strong bg-panel'
         }`}
       >
         {phase === 'idle' && (
@@ -142,7 +142,7 @@ export default function FileUpload({ onUploaded }: Props) {
                 </div>
               </div>
               {phase === 'ready' && (
-                <button className="text-muted hover:text-white" onClick={reset} aria-label="Отстрани фајлови">
+                <button className="text-muted hover:text-ink" onClick={reset} aria-label="Отстрани фајлови">
                   <X className="h-5 w-5" />
                 </button>
               )}

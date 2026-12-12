@@ -9,6 +9,7 @@ import OrganSelector from '../components/OrganSelector'
 import PatientInfo from '../components/PatientInfo'
 import SegmentationPanel from '../components/SegmentationPanel'
 import SliceNavigator from '../components/SliceNavigator'
+import ThemeToggle from '../components/ThemeToggle'
 import ViewerToolbar from '../components/ViewerToolbar'
 import { useSegmentation } from '../hooks/useSegmentation'
 import { useViewportTick } from '../hooks/useViewportTick'
@@ -43,6 +44,9 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
     .map(([k]) => Number(k))
 
   const [hidden, setHidden] = useState<OrganId[]>([])
+  // organs selected for the single "generate" button (clicking a row in the organ list toggles it)
+  const [picked, setPicked] = useState<OrganId[]>([])
+  const togglePicked = (id: OrganId) => setPicked((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]))
 
   // every other organ that has a result and is not hidden
   const others = ORGANS.filter((o) => {
@@ -102,15 +106,18 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
     <div className="flex h-full min-h-screen flex-col lg:h-screen lg:min-h-0">
       <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-bg/80 px-4 backdrop-blur">
         <div className="flex items-center gap-2.5 font-bold">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-accent to-accent-2 text-[#04201c]">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-accent to-accent-2 text-on-accent">
             <Activity className="h-4 w-4" />
           </span>
           MedContour AI
         </div>
         <div className="hidden text-[11.5px] text-muted md:block">Прототип. Не е клинички валидиран и не е за дијагностика.</div>
-        <button className="btn" onClick={onNewScan}>
-          <FilePlus2 className="h-4 w-4" /> Нова снимка
-        </button>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <button className="btn" onClick={onNewScan}>
+            <FilePlus2 className="h-4 w-4" /> Нова снимка
+          </button>
+        </div>
       </header>
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)_320px]">
@@ -119,10 +126,10 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
           <PatientInfo scan={scan} />
           <OrganSelector selected={seg.organ} onSelect={seg.setOrgan}
             statuses={seg.organStatuses}
-            busy={seg.busy}
+            picked={picked}
+            onTogglePicked={togglePicked}
             hidden={hidden}
             onToggleHidden={(id) => setHidden((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]))}
-            onGenerate={seg.generateMany}
           />
         </aside>
 
@@ -193,7 +200,8 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
             drawMode={drawing}
             saved={seg.saved}
             savedError={seg.savedError}
-            onGenerate={seg.generate}
+            pickedCount={picked.length}
+            onGenerate={() => (picked.length > 0 ? seg.generateMany(picked) : seg.generate())}
             onAccept={seg.accept}
             onReject={seg.reject}
             onStartEdit={() => {

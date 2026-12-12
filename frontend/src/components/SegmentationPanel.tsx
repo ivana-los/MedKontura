@@ -16,6 +16,8 @@ interface Props {
   drawMode: boolean
   saved: Segmentation[]
   savedError: string | null
+  /** how many organs are selected in the organ list (the button generates all of them) */
+  pickedCount: number
   onGenerate: () => void
   onAccept: () => void
   onReject: () => void
@@ -29,7 +31,7 @@ interface Props {
 }
 
 const STATUS_LABEL: Record<SegmentationStatus, { text: string; cls: string }> = {
-  idle: { text: 'Не е генерирано', cls: 'bg-slate-500/20 text-slate-300' },
+  idle: { text: 'Не е генерирано', cls: 'bg-slate-500/20 text-ink-2' },
   processing: { text: 'Се обработува…', cls: 'bg-accent-2/20 text-accent-2' },
   ready: { text: 'Чека преглед', cls: 'bg-warn/20 text-warn' },
   editing: { text: 'Уредување', cls: 'bg-accent-2/20 text-accent-2' },
@@ -68,7 +70,13 @@ export default function SegmentationPanel(p: Props) {
         <h3 className="section-title">AI сегментација</h3>
         <button className="btn btn-primary w-full py-2.5" onClick={p.onGenerate} disabled={locked || editing}>
           {p.status === 'processing' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-          {p.status === 'processing' ? 'Се генерира…' : p.segmentation ? 'Генерирај повторно' : 'Генерирај контура'}
+          {p.status === 'processing' || p.busy
+            ? 'Се генерира…'
+            : p.pickedCount > 1
+              ? `Генерирај контури (${p.pickedCount})`
+              : p.segmentation
+                ? 'Генерирај повторно'
+                : 'Генерирај контура'}
         </button>
         {p.segmentation?.isMock && (
           <div className="mt-3 flex gap-2 rounded-lg border border-warn/40 bg-warn/10 p-3 text-[12.5px] text-warn" role="status">

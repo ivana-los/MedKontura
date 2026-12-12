@@ -20,7 +20,7 @@ const TOOLS: { id: ViewerTool; label: string; Icon: typeof Hand }[] = [
 ]
 
 const iconBtn =
-  'grid h-8 w-8 place-items-center rounded-md text-slate-300 transition-colors hover:bg-panel-2 hover:text-white disabled:opacity-40'
+  'grid h-8 w-8 place-items-center rounded-md text-ink-2 transition-colors hover:bg-panel-2 hover:text-ink disabled:opacity-40'
 
 /** Top bar of the viewer: mouse tool, zoom, reset, CT window presets and contour visibility. */
 export default function ViewerToolbar({ apiRef, tool, onToolChange, showContour, onToggleContour, contourAvailable }: Props) {
@@ -62,11 +62,11 @@ export default function ViewerToolbar({ apiRef, tool, onToolChange, showContour,
 
       <div className="flex items-center gap-1" role="group" aria-label="Прикази">
         {WINDOW_PRESETS.map((p) => (
-          <button key={p.id} className="rounded-md px-2 py-1 text-xs text-slate-300 hover:bg-panel-2 hover:text-white" onClick={() => apiRef.current?.setPreset(p.id)} title={`W ${p.width} / L ${p.center}`}>
+          <button key={p.id} className="rounded-md px-2 py-1 text-xs text-ink-2 hover:bg-panel-2 hover:text-ink" onClick={() => apiRef.current?.setPreset(p.id)} title={`W ${p.width} / L ${p.center}`}>
             {p.label}
           </button>
         ))}
-        <button className="rounded-md px-2 py-1 text-xs text-muted hover:bg-panel-2 hover:text-white" onClick={() => apiRef.current?.setPreset('reset')}>
+        <button className="rounded-md px-2 py-1 text-xs text-muted hover:bg-panel-2 hover:text-ink" onClick={() => apiRef.current?.setPreset('reset')}>
           Врати
         </button>
       </div>

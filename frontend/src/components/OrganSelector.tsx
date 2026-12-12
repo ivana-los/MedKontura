@@ -1,5 +1,4 @@
 import { Check, Eye, EyeOff, Loader2 } from 'lucide-react'
-import { useState } from 'react'
 import type { OrganId, SegmentationStatus } from '../types'
 import { ORGANS } from '../utils/organs'
 
@@ -7,19 +6,18 @@ interface Props {
   selected: OrganId
   onSelect: (id: OrganId) => void
   statuses: Record<OrganId, SegmentationStatus>
-  busy: boolean
+  /** organs selected for generation (click a row to add / remove it) */
+  picked: OrganId[]
+  onTogglePicked: (id: OrganId) => void
   hidden: OrganId[]
   onToggleHidden: (id: OrganId) => void
-  onGenerate: (ids: OrganId[]) => void
 }
 
 /**
  * Left sidebar: list of anatomical structures. Clicking a row toggles it (highlighted = selected for
  * "generate") and shows it in the viewer; the right-hand badge shows each organ's state.
  */
-export default function OrganSelector({ selected, onSelect, statuses, busy, hidden, onToggleHidden, onGenerate }: Props) {
-  const [picked, setPicked] = useState<OrganId[]>([])
-  const pick = (id: OrganId) => setPicked((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]))
+export default function OrganSelector({ selected, onSelect, statuses, picked, onTogglePicked, hidden, onToggleHidden }: Props) {
   return (
     <section>
       <h3 className="section-title">Органи</h3>
@@ -33,11 +31,11 @@ export default function OrganSelector({ selected, onSelect, statuses, busy, hidd
               <button
                 onClick={() => {
                   onSelect(o.id) // show this organ in the viewer
-                  pick(o.id) // and add / remove it from the "generate selected" set
+                  onTogglePicked(o.id) // and add / remove it from the "generate" set
                 }}
                 aria-pressed={isPicked}
                 className={`flex min-w-0 flex-1 items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                  isPicked ? 'border-accent bg-accent/10' : 'border-line bg-panel-2 hover:border-slate-500'
+                  isPicked ? 'border-accent bg-accent/10' : 'border-line bg-panel-2 hover:border-line-strong'
                 } ${active ? 'ring-1 ring-accent/60' : ''}`}
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: o.color }} />
@@ -57,9 +55,6 @@ export default function OrganSelector({ selected, onSelect, statuses, busy, hidd
           )
         })}
       </ul>
-      <button className="btn btn-primary mt-3 w-full" disabled={busy || !picked.length} onClick={() => onGenerate(picked)}>
-        Генерирај избрани
-      </button>
     </section>
   )
 }

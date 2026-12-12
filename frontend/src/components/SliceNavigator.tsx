@@ -57,8 +57,8 @@ export default function SliceNavigator({ index, total, onChange, contourSlices, 
         <ChevronRight className="h-4 w-4" />
       </button>
 
-      <div className="w-28 text-right font-mono text-xs text-slate-300">
-        <span className="text-white">{index + 1}</span> / {total}
+      <div className="w-28 text-right font-mono text-xs text-ink-2">
+        <span className="text-ink">{index + 1}</span> / {total}
       </div>
     </div>
   )

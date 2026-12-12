@@ -1,15 +1,56 @@
 @import "tailwindcss";
 
-@theme {
-  --color-bg: #0b0f14;
-  --color-panel: #111820;
-  --color-panel-2: #18212c;
-  --color-line: #243040;
-  --color-muted: #8b9aab;
-  --color-accent: #2dd4bf;
-  --color-accent-2: #38bdf8;
-  --color-danger: #f87171;
-  --color-warn: #fbbf24;
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Light theme is the default; the .dark class on <html> switches to the dark palette. */
+:root {
+  --t-bg: #f3f6fa;
+  --t-panel: #ffffff;
+  --t-panel-2: #f1f5f9;
+  --t-line: #dbe2ea;
+  --t-muted: #5b6b7d;
+  --t-ink: #0f1b2a;
+  --t-ink-2: #3b4a5c;
+  --t-accent: #0d9488;
+  --t-accent-2: #0284c7;
+  --t-danger: #dc2626;
+  --t-warn: #b45309;
+  --t-on-accent: #ffffff;
+  --t-scroll: #c3cdd8;
+  color-scheme: light;
+}
+.dark {
+  --t-bg: #0b0f14;
+  --t-panel: #111820;
+  --t-panel-2: #18212c;
+  --t-line: #243040;
+  --t-muted: #8b9aab;
+  --t-ink: #e6edf3;
+  --t-ink-2: #cbd5e1;
+  --t-accent: #2dd4bf;
+  --t-accent-2: #38bdf8;
+  --t-danger: #f87171;
+  --t-warn: #fbbf24;
+  --t-on-accent: #04201c;
+  --t-scroll: #2a3a4d;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--t-bg);
+  --color-panel: var(--t-panel);
+  --color-panel-2: var(--t-panel-2);
+  --color-line: var(--t-line);
+  --color-line-strong: var(--t-line-strong);
+  --color-muted: var(--t-muted);
+  --color-ink: var(--t-ink);
+  --color-ink-2: var(--t-ink-2);
+  --color-hover: var(--t-hover);
+  --color-accent: var(--t-accent);
+  --color-accent-2: var(--t-accent-2);
+  --color-danger: var(--t-danger);
+  --color-warn: var(--t-warn);
+  --color-on-accent: var(--t-on-accent);
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -22,29 +63,29 @@ body,
 }
 
 body {
-  background: var(--color-bg);
-  color: #e6edf3;
+  background: var(--t-bg);
+  color: var(--t-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
-/* thin dark scrollbars for the sidebars */
+/* thin scrollbars for the sidebars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #2a3a4d transparent;
+  scrollbar-color: var(--t-scroll) transparent;
 }
 
 input[type='range'] {
-  accent-color: var(--color-accent);
+  accent-color: var(--t-accent);
 }
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-panel-2 px-3 py-2 text-[13px] font-medium text-slate-200 transition-colors hover:border-slate-500 hover:bg-[#202c3a] disabled:cursor-not-allowed disabled:opacity-40;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-panel-2 px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40;
   }
   .btn-primary {
-    @apply border-transparent bg-gradient-to-br from-accent to-accent-2 font-semibold text-[#04201c] hover:border-transparent hover:bg-none hover:brightness-110;
-    background-image: linear-gradient(135deg, var(--color-accent), var(--color-accent-2));
+    @apply border-transparent bg-gradient-to-br from-accent to-accent-2 font-semibold text-on-accent hover:border-transparent;
+    background-image: linear-gradient(135deg, var(--t-accent), var(--t-accent-2));
   }
   .btn-danger {
     @apply border-danger/40 text-danger hover:border-danger hover:bg-danger/10;
