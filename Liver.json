@@ -1,0 +1,1 @@
+{"organ": "Liver", "status": "error", "message": "Unsupported organ 'Liver'. Use one of ['left_lung', 'right_lung', 'heart', 'spinal_cord']", "contours": []}
