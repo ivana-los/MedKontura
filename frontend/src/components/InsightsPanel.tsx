@@ -44,7 +44,7 @@ export default function InsightsPanel(p: Props) {
       {data?.organs.map((m) => (
         <div key={m.organ} className="rounded-lg border border-line bg-panel-2 p-3 text-[12.5px]">
           <div className="font-semibold">{getOrgan(m.organ).label}</div>
-          <div className="font-mono text-2xl">{m.dice ?? '-'}%</div>
+          <div className="font-mono text-2xl">{m.approved ? (m.dice ?? 0) : 0}%</div>
           <div className="text-[11px] text-muted">{m.approved ? 'Dice по одобрување' : 'Прелиминарно: лекарот уште не одобрил'}</div>
           <div>Волумен: {m.volume_ml} mL (промена {m.delta_ml} mL)</div>
           {m.truncated && <div className="text-danger">Го допира првиот или последниот слајс: волуменот може да е нецелосен.</div>}
