@@ -9,6 +9,10 @@ from .database import Base, engine
 from .routers import contours, insights, scans, segmentation
 from .services import segmentation_service
 
+import base64, os, secrets
+from fastapi import Request, Response
+from fastapi.staticfiles import StaticFiles
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -27,3 +31,12 @@ app.add_middleware(
 )
 for module in (scans, segmentation, contours, insights):
     app.include_router(module.router)
+
+@app.middleware("http")
+async def password(request: Request, call_next):
+    ok = "Basic " + base64.b64encode(f"demo:{os.environ['DEMO_PASSWORD']}".encode()).decode()
+    if not secrets.compare_digest(request.headers.get("authorization", "").encode(), ok.encode()):
+        return Response(status_code=401, headers={"WWW-Authenticate": "Basic"})
+    return await call_next(request)
+
+app.mount("/", StaticFiles(directory=config.REPO_ROOT / "frontend" / "dist", html=True), name="web")
