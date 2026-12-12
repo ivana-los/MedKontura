@@ -70,6 +70,11 @@ export default function SegmentationPanel(p: Props) {
           {p.status === 'processing' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
           {p.status === 'processing' ? 'Generating…' : p.segmentation ? 'Regenerate contour' : 'Generate contour'}
         </button>
+        {p.segmentation?.isMock && (
+          <div className="mt-3 flex gap-2 rounded-lg border border-warn/40 bg-warn/10 p-3 text-[12.5px] text-warn" role="status">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> Placeholder result from the backend (USE_MOCK_AI) - this is not real anatomy.
+          </div>
+        )}
         {p.error && (
           <div className="mt-3 flex gap-2 rounded-lg border border-danger/40 bg-danger/10 p-3 text-[12.5px] text-danger" role="alert">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {p.error}
@@ -157,7 +162,7 @@ export default function SegmentationPanel(p: Props) {
           {p.saved.map((s) => {
             const o = getOrgan(s.organ)
             return (
-              <li key={s.id ?? `${s.organ}-${s.createdAt}`} className="flex items-center gap-2 rounded-lg border border-line bg-panel-2 px-3 py-2">
+              <li key={s.organ} className="flex items-center gap-2 rounded-lg border border-line bg-panel-2 px-3 py-2">
                 <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: o.color }} />
                 <button className="min-w-0 flex-1 text-left" onClick={() => p.onLoadSaved(s)} title="Open this result">
                   <span className="block truncate text-[13px]">{o.label}</span>

@@ -5,6 +5,7 @@ import type { PatientMeta, Scan, ScanGeometry, ScanMeta, SliceInfo } from '../ty
 interface ParsedFile {
   file: File
   seriesUid: string
+  sopUid: string
   rows: number
   columns: number
   instanceNumber: number
@@ -15,7 +16,7 @@ interface ParsedFile {
   meta: ScanMeta
 }
 
-export type ParsedSeries = Omit<Scan, 'scanId'> & { skipped: number }
+export type ParsedSeries = Omit<Scan, 'scanId' | 'sliceMap'> & { skipped: number }
 
 const clean = (s: string | undefined) => (s ?? '').replace(/\^/g, ' ').trim()
 
@@ -24,6 +25,8 @@ async function readHeader(file: File): Promise<ParsedFile | null> {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer())
     const ds = dicomParser.parseDicom(bytes, { untilTag: 'x7fe00010' })
+    const sopUid = ds.string('x00080018')?.trim()
+    if (!sopUid) return null
     const rows = ds.uint16('x00280010')
     const columns = ds.uint16('x00280011')
     if (!rows || !columns) return null
@@ -35,6 +38,7 @@ async function readHeader(file: File): Promise<ParsedFile | null> {
     return {
       file,
       seriesUid: ds.string('x0020000e') ?? 'unknown',
+      sopUid,
       rows,
       columns,
       instanceNumber: Number(ds.intString('x00200013') ?? 0),
@@ -108,6 +112,7 @@ export async function parseDicomFiles(files: File[]): Promise<ParsedSeries> {
     imageId: wadouri.fileManager.add(s.file),
     instanceNumber: s.instanceNumber,
     z: s.z,
+    sopUid: s.sopUid,
   }))
 
   return {

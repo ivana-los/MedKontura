@@ -19,14 +19,24 @@ export type SegmentationStatus =
 
 export type SavedStatus = 'pending' | 'accepted' | 'rejected'
 
+/** A polygon as last seen on the server (used to work out what changed when saving). */
+export interface RemoteContour {
+  id: number
+  points: Polygon
+  status: 'generated' | 'edited' | 'approved'
+}
+
+/** One organ's result. The backend stores it as many single-polygon contours; we group them per slice. */
 export interface Segmentation {
-  /** Backend id (exists once the contour has been saved) */
-  id?: string
   scanId: string
   organ: OrganId
   status: SavedStatus
+  /** current (possibly edited) polygons, keyed by FRONTEND slice index */
   slices: SliceContours
-  createdAt?: string
+  /** server state of the same data, keyed by frontend slice index; {} if nothing is stored yet */
+  remote: Record<number, RemoteContour[]>
+  /** true when the backend ran with USE_MOCK_AI: the shape is NOT anatomy */
+  isMock: boolean
 }
 
 export interface SliceInfo {
@@ -36,6 +46,14 @@ export interface SliceInfo {
   instanceNumber: number
   /** Z position of the slice (mm) from ImagePositionPatient, if present */
   z: number | null
+  /** SOPInstanceUID - how a local slice is matched to the backend's slice_index */
+  sopUid: string
+}
+
+/** Local slice order (sorted by Z) <-> backend slice_index (order in geometry.sop_instance_uids). */
+export interface SliceMap {
+  toBackend: number[]
+  toLocal: number[]
 }
 
 export interface PatientMeta {
@@ -68,6 +86,7 @@ export interface Scan {
   patient: PatientMeta
   meta: ScanMeta
   geometry: ScanGeometry
+  sliceMap: SliceMap
 }
 
 export type ViewerTool = 'windowLevel' | 'pan' | 'zoom'

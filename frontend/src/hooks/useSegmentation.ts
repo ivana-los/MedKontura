@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { deleteContour, listContours, saveContour, segmentScan } from '../services/api'
+import { approveSegmentation, deleteSegmentation, listContours, segmentScan } from '../services/api'
 import { ORGAN_IDS } from '../types'
 import type { OrganId, Polygon, Scan, Segmentation, SegmentationStatus, SliceContours } from '../types'
 import { cloneSlices } from '../utils/geometry'
@@ -35,33 +35,29 @@ export function useSegmentation(scan: Scan) {
 
   const refreshSaved = useCallback(async () => {
     try {
-      setSaved(await listContours(scan.scanId))
+      setSaved(await listContours(scan))
       setSavedError(null)
     } catch (e) {
       setSavedError(getErrorMessage(e))
     }
-  }, [scan.scanId])
+  }, [scan])
 
   useEffect(() => {
     let alive = true
-    listContours(scan.scanId)
+    listContours(scan)
       .then((list) => alive && (setSaved(list), setSavedError(null)))
       .catch((e) => alive && setSavedError(getErrorMessage(e)))
     return () => {
       alive = false
     }
-  }, [scan.scanId])
+  }, [scan])
 
   const current = states[organ]
 
   const generate = useCallback(async () => {
     patch(organ, { status: 'processing', error: null })
     try {
-      const seg = await segmentScan(scan.scanId, organ, {
-        rows: scan.geometry.rows,
-        columns: scan.geometry.columns,
-        sliceCount: scan.slices.length,
-      })
+      const seg = await segmentScan(scan, organ)
       patch(organ, { status: 'ready', seg, original: cloneSlices(seg.slices), error: null })
     } catch (e) {
       patch(organ, { status: 'error', error: getErrorMessage(e) })
@@ -95,18 +91,30 @@ export function useSegmentation(scan: Scan) {
   const decide = useCallback(
     async (decision: 'accepted' | 'rejected') => {
       if (!current.seg) return
+      if (decision === 'rejected') {
+        // The backend has no "rejected" state, so this only discards the result in the UI.
+        patch(organ, { seg: { ...current.seg, status: 'rejected' }, status: 'rejected', error: null })
+        return
+      }
       setBusy(true)
       try {
-        const result = await saveContour({ ...current.seg, status: decision })
-        patch(organ, { seg: result, status: decision, error: null })
-        await refreshSaved()
+        await approveSegmentation(current.seg, scan)
+        const list = await listContours(scan) // fresh contour ids + statuses
+        setSaved(list)
+        const fresh = list.find((s) => s.organ === organ)
+        patch(organ, {
+          seg: fresh ?? { ...current.seg, status: 'accepted', slices: {}, remote: {} },
+          original: fresh ? cloneSlices(fresh.slices) : null,
+          status: 'accepted',
+          error: null,
+        })
       } catch (e) {
         patch(organ, { error: getErrorMessage(e) })
       } finally {
         setBusy(false)
       }
     },
-    [current.seg, organ, patch, refreshSaved],
+    [current.seg, organ, patch, scan],
   )
 
   const loadSaved = useCallback(
@@ -121,11 +129,10 @@ export function useSegmentation(scan: Scan) {
 
   const removeSaved = useCallback(
     async (seg: Segmentation) => {
-      if (!seg.id) return
       setBusy(true)
       try {
-        await deleteContour(seg.id, scan.scanId)
-        setStates((prev) => (prev[seg.organ].seg?.id === seg.id ? { ...prev, [seg.organ]: emptyState() } : prev))
+        await deleteSegmentation(seg)
+        setStates((prev) => ({ ...prev, [seg.organ]: emptyState() }))
         await refreshSaved()
       } catch (e) {
         setSavedError(getErrorMessage(e))
@@ -133,7 +140,7 @@ export function useSegmentation(scan: Scan) {
         setBusy(false)
       }
     },
-    [refreshSaved, scan.scanId],
+    [refreshSaved],
   )
 
   /** organs that currently have a result (for the dots in the organ list) */

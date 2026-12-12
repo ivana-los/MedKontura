@@ -1,76 +1,97 @@
 /**
- * The ONLY place that talks to the backend. UI components import these functions - they never
- * call Axios directly. Contract:
- *   POST   /api/scans/upload   multipart files  -> { scan_id }
- *   POST   /api/segment        { scan_id, organ } -> contour
- *   GET    /api/contours/{scan_id}                -> contour[]
- *   POST   /api/contours       contour            -> contour
- *   PUT    /api/contours/{id}  contour            -> contour
+ * The ONLY place that talks to the backend (see backend/app/routers). Contract:
+ *   POST   /api/scans/upload      multipart "files"        -> { scan_id, num_slices }
+ *   GET    /api/scans/{id}                                  -> { geometry: { sop_instance_uids, ... } }
+ *   POST   /api/segment           { scan_id, organ }        -> segmentation (200 done | 202 processing)
+ *   GET    /api/contours/{scan_id}                          -> { segmentations: [...] }
+ *   POST   /api/contours          one polygon on one slice  -> contour
+ *   PUT    /api/contours/{id}     { points?, status? }      -> contour
  *   DELETE /api/contours/{id}
- * The exact JSON shape of a "contour" is declared in types/api.ts (single place to adjust).
+ * The backend stores ONE polygon per contour row; the UI works with a whole organ at once
+ * (Segmentation), so fromApi() groups the rows and saveSegmentation() diffs them back.
  */
 import axios from 'axios'
-import type { ApiContour, ApiSegmentRequest, ApiUploadResponse } from '../types/api'
-import type { OrganId, Segmentation, SliceContours } from '../types'
-import { generateMockContours } from '../utils/mock'
+import type {
+  ApiContourCreate,
+  ApiContourUpdate,
+  ApiScan,
+  ApiScanContours,
+  ApiSegmentation,
+  ApiSegmentRequest,
+  ApiSegmentResponse,
+  ApiUploadResponse,
+} from '../types/api'
+import type { OrganId, Point, Polygon, RemoteContour, Scan, Segmentation, SliceContours, SliceInfo, SliceMap } from '../types'
 
-const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
 const BASE_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8000'
-
 export const http = axios.create({ baseURL: BASE_URL })
 
-export const isMockMode = USE_MOCK
+const POLL_INTERVAL_MS = 2500
+const POLL_TIMEOUT_MS = 10 * 60 * 1000
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/* ---------- slice index mapping ---------- */
+
+/**
+ * The backend's slice_index = position in geometry.sop_instance_uids, which can be in the opposite
+ * order to our Z-sorted slices. We match by SOPInstanceUID instead of assuming the same order.
+ */
+export async function fetchSliceMap(scanId: string, slices: SliceInfo[]): Promise<SliceMap> {
+  const { data } = await http.get<ApiScan>(`/api/scans/${encodeURIComponent(scanId)}`)
+  const uids = data.geometry.sop_instance_uids
+  if (uids.length !== slices.length) {
+    throw new Error(`The backend kept ${uids.length} slices but the viewer has ${slices.length}. Re-upload the series.`)
+  }
+  const backendIndex = new Map(uids.map((u, i) => [u, i]))
+  const toBackend = slices.map((s) => backendIndex.get(s.sopUid))
+  if (toBackend.some((i) => i === undefined)) {
+    throw new Error('Slice UIDs on the backend do not match the local files. Re-upload the series.')
+  }
+  const toLocal: number[] = []
+  ;(toBackend as number[]).forEach((b, local) => (toLocal[b] = local))
+  return { toBackend: toBackend as number[], toLocal }
+}
 
 /* ---------- mapping between backend JSON and app types ---------- */
 
-function fromApi(c: ApiContour): Segmentation {
+function fromApi(s: ApiSegmentation, scanId: string, map: SliceMap): Segmentation {
   const slices: SliceContours = {}
-  for (const [k, polys] of Object.entries(c.contours ?? {})) slices[Number(k)] = polys
-  return {
-    id: c.id,
-    scanId: c.scan_id,
-    organ: c.organ,
-    status: c.status ?? 'pending',
-    slices,
-    createdAt: c.created_at,
+  const remote: Record<number, RemoteContour[]> = {}
+  for (const c of s.contours) {
+    const local = map.toLocal[c.slice_index]
+    if (local === undefined) continue
+    const points: Polygon = c.points.map(([x, y]) => [x, y] as Point)
+    ;(slices[local] ??= []).push(points)
+    ;(remote[local] ??= []).push({ id: c.id, points, status: c.status })
   }
+  const approved = s.contours.length > 0 && s.contours.every((c) => c.status === 'approved')
+  return { scanId, organ: s.organ, status: approved ? 'accepted' : 'pending', slices, remote, isMock: s.is_mock }
 }
 
-function toApi(s: Segmentation): ApiContour {
-  return {
-    id: s.id,
-    scan_id: s.scanId,
-    organ: s.organ,
-    status: s.status,
-    contours: Object.fromEntries(Object.entries(s.slices).map(([k, v]) => [k, v])),
-  }
-}
+const samePolygon = (a: Polygon, b: Polygon) =>
+  a.length === b.length && a.every((p, i) => Math.abs(p[0] - b[i][0]) < 1e-6 && Math.abs(p[1] - b[i][1]) < 1e-6)
 
-/* ---------- mock backend (VITE_USE_MOCK=true) ---------- */
+/** The backend rejects points outside the image (422), so clamp whatever the editor produced. */
+const clampPoints = (poly: Polygon, scan: Scan): [number, number][] =>
+  poly.map(([x, y]) => [
+    Math.min(scan.geometry.columns - 1, Math.max(0, x)),
+    Math.min(scan.geometry.rows - 1, Math.max(0, y)),
+  ])
 
-const mockDb = new Map<string, Segmentation[]>()
-let mockCounter = 1
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-/** Extra info only the mock needs to draw plausible contours; ignored by the real backend. */
-export interface MockHint {
-  rows: number
-  columns: number
-  sliceCount: number
+/** Runs async jobs a few at a time (a full organ can be hundreds of polygons). */
+async function runLimited(jobs: Array<() => Promise<unknown>>, limit = 6) {
+  const queue = [...jobs]
+  await Promise.all(
+    Array.from({ length: Math.min(limit, queue.length) }, async () => {
+      for (let job = queue.shift(); job; job = queue.shift()) await job()
+    }),
+  )
 }
 
 /* ---------- public API ---------- */
 
 export async function uploadScan(files: File[], onProgress?: (percent: number) => void): Promise<string> {
-  if (USE_MOCK) {
-    for (let p = 0; p <= 100; p += 20) {
-      onProgress?.(p)
-      await sleep(120)
-    }
-    return `mock-${Date.now().toString(36)}`
-  }
   const form = new FormData()
-  // ASSUMPTION: the backend reads the files from the multipart field "files"
   files.forEach((f) => form.append('files', f, f.name))
   const { data } = await http.post<ApiUploadResponse>('/api/scans/upload', form, {
     onUploadProgress: (e) => onProgress?.(e.total ? Math.round((e.loaded / e.total) * 100) : 0),
@@ -78,48 +99,73 @@ export async function uploadScan(files: File[], onProgress?: (percent: number) =
   return data.scan_id
 }
 
-export async function segmentScan(scanId: string, organ: OrganId, hint?: MockHint): Promise<Segmentation> {
-  if (USE_MOCK && hint) {
-    await sleep(2200)
-    return {
-      scanId,
-      organ,
-      status: 'pending',
-      slices: generateMockContours(organ, hint.rows, hint.columns, hint.sliceCount),
+/** Starts (or returns) the AI result for one organ. The backend persists it itself (status "generated"). */
+export async function segmentScan(scan: Scan, organ: OrganId): Promise<Segmentation> {
+  const body: ApiSegmentRequest = { scan_id: scan.scanId, organ }
+  const { data } = await http.post<ApiSegmentResponse>('/api/segment', body)
+
+  // 202 = still running in the background: poll until it is generated / failed
+  let seg: ApiSegmentation = data
+  const started = Date.now()
+  while (seg.status === 'processing') {
+    if (Date.now() - started > POLL_TIMEOUT_MS) throw new Error('Segmentation is taking too long. Try again later.')
+    await sleep(POLL_INTERVAL_MS)
+    const found = (await fetchScanContours(scan.scanId)).segmentations.find((s) => s.organ === organ)
+    if (!found) throw new Error('The segmentation disappeared from the backend.')
+    seg = found
+  }
+  if (seg.status === 'failed') throw new Error(seg.error ?? 'Segmentation failed on the backend.')
+  return fromApi(seg, scan.scanId, scan.sliceMap)
+}
+
+const fetchScanContours = async (scanId: string) =>
+  (await http.get<ApiScanContours>(`/api/contours/${encodeURIComponent(scanId)}`)).data
+
+/** Everything stored for this scan (organs without any contour are left out). */
+export async function listContours(scan: Scan): Promise<Segmentation[]> {
+  const data = await fetchScanContours(scan.scanId)
+  return data.segmentations.filter((s) => s.contours.length > 0).map((s) => fromApi(s, scan.scanId, scan.sliceMap))
+}
+
+/**
+ * Writes the doctor's version of one organ to the backend and marks every polygon "approved":
+ * changed polygons -> PUT, new ones -> POST, removed ones -> DELETE. Polygons are matched with the
+ * stored ones by position within their slice.
+ */
+export async function approveSegmentation(seg: Segmentation, scan: Scan): Promise<void> {
+  const jobs: Array<() => Promise<unknown>> = []
+  const sliceIds = new Set([...Object.keys(seg.slices), ...Object.keys(seg.remote)].map(Number))
+
+  for (const i of sliceIds) {
+    const local = (seg.slices[i] ?? []).filter((p) => p.length >= 3)
+    const stored = seg.remote[i] ?? []
+    for (let k = 0; k < Math.max(local.length, stored.length); k++) {
+      const poly = local[k]
+      const old = stored[k]
+      if (poly && old) {
+        if (samePolygon(poly, old.points) && old.status === 'approved') continue
+        const body: ApiContourUpdate = { status: 'approved' }
+        if (!samePolygon(poly, old.points)) body.points = clampPoints(poly, scan)
+        jobs.push(() => http.put(`/api/contours/${old.id}`, body))
+      } else if (poly) {
+        const body: ApiContourCreate = {
+          scan_id: seg.scanId,
+          organ: seg.organ,
+          slice_index: scan.sliceMap.toBackend[i],
+          points: clampPoints(poly, scan),
+          status: 'approved',
+        }
+        jobs.push(() => http.post('/api/contours', body))
+      } else if (old) {
+        jobs.push(() => http.delete(`/api/contours/${old.id}`))
+      }
     }
   }
-  const body: ApiSegmentRequest = { scan_id: scanId, organ }
-  const { data } = await http.post<ApiContour>('/api/segment', body)
-  return fromApi(data)
+  await runLimited(jobs)
 }
 
-export async function listContours(scanId: string): Promise<Segmentation[]> {
-  if (USE_MOCK) return [...(mockDb.get(scanId) ?? [])]
-  const { data } = await http.get<ApiContour[]>(`/api/contours/${encodeURIComponent(scanId)}`)
-  return data.map(fromApi)
-}
-
-/** Creates the contour on first save (POST), updates it afterwards (PUT). */
-export async function saveContour(seg: Segmentation): Promise<Segmentation> {
-  if (USE_MOCK) {
-    await sleep(300)
-    const saved: Segmentation = { ...seg, id: seg.id ?? `c${mockCounter++}`, createdAt: seg.createdAt ?? new Date().toISOString() }
-    const list = (mockDb.get(seg.scanId) ?? []).filter((c) => c.id !== saved.id)
-    mockDb.set(seg.scanId, [...list, saved])
-    return saved
-  }
-  if (seg.id) {
-    const { data } = await http.put<ApiContour>(`/api/contours/${encodeURIComponent(seg.id)}`, toApi(seg))
-    return fromApi(data)
-  }
-  const { data } = await http.post<ApiContour>('/api/contours', toApi(seg))
-  return fromApi(data)
-}
-
-export async function deleteContour(id: string, scanId: string): Promise<void> {
-  if (USE_MOCK) {
-    mockDb.set(scanId, (mockDb.get(scanId) ?? []).filter((c) => c.id !== id))
-    return
-  }
-  await http.delete(`/api/contours/${encodeURIComponent(id)}`)
+/** The backend has no "delete segmentation" endpoint, so remove its contours one by one. */
+export async function deleteSegmentation(seg: Segmentation): Promise<void> {
+  const ids = Object.values(seg.remote).flat().map((c) => c.id)
+  await runLimited(ids.map((id) => () => http.delete(`/api/contours/${id}`)))
 }

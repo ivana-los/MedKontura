@@ -11,7 +11,6 @@ import SliceNavigator from '../components/SliceNavigator'
 import ViewerToolbar from '../components/ViewerToolbar'
 import { useSegmentation } from '../hooks/useSegmentation'
 import { useViewportTick } from '../hooks/useViewportTick'
-import { isMockMode } from '../services/api'
 import type { Polygon, Scan, ViewerTool } from '../types'
 import { getOrgan } from '../utils/organs'
 
@@ -68,7 +67,6 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
             <Activity className="h-4 w-4" />
           </span>
           MedContour AI
-          {isMockMode && <span className="rounded bg-warn/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-warn">mock backend</span>}
         </div>
         <div className="hidden text-[11.5px] text-muted md:block">Prototype - not clinically validated, not for diagnostic use</div>
         <button className="btn" onClick={onNewScan}>

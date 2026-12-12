@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { AlertCircle, FileUp, FolderOpen, Loader2, X } from 'lucide-react'
 import type { Scan } from '../types'
-import { uploadScan } from '../services/api'
+import { fetchSliceMap, uploadScan } from '../services/api'
 import { parseDicomFiles, type ParsedSeries } from '../utils/dicom'
 import { getErrorMessage } from '../utils/errors'
 
@@ -79,8 +79,9 @@ export default function FileUpload({ onUploaded }: Props) {
     setProgress(0)
     try {
       const scanId = await uploadScan(files, setProgress)
+      const sliceMap = await fetchSliceMap(scanId, series.slices)
       const { skipped: _skipped, ...rest } = series
-      onUploaded({ ...rest, scanId })
+      onUploaded({ ...rest, scanId, sliceMap })
     } catch (e) {
       setError(getErrorMessage(e))
       setPhase('ready')
