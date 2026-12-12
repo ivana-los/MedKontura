@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import config
 from .database import Base, engine
-from .routers import contours, scans, segmentation
+from .routers import contours, insights, scans, segmentation
 from .services import segmentation_service
 
 
@@ -25,5 +25,5 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-for module in (scans, segmentation, contours):
+for module in (scans, segmentation, contours, insights):
     app.include_router(module.router)

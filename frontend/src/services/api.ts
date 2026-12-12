@@ -7,6 +7,7 @@
  *   POST   /api/contours          one polygon on one slice  -> contour
  *   PUT    /api/contours/{id}     { points?, status? }      -> contour
  *   DELETE /api/contours/{id}
+ *   GET/POST /api/scans/{id}/insights                       -> LLM estimate of age, sex, smoking, history
  * The backend stores ONE polygon per contour row; the UI works with a whole organ at once
  * (Segmentation), so fromApi() groups the rows and saveSegmentation() diffs them back.
  */
@@ -193,3 +194,38 @@ export async function fetchMetrics(scanId: string) {
 }
 
 export const exportUrl = (scanId: string) => `${BASE_URL}/api/scans/${scanId}/export`
+
+export interface InsightEstimate {
+  value: string
+  confidence: 'low' | 'medium' | 'high'
+  basis: string
+}
+export interface PatientInsights {
+  age: InsightEstimate
+  sex: InsightEstimate
+  smoking: InsightEstimate
+  body_habitus: InsightEstimate
+  health_history: Array<{ finding: string; note: string }>
+  summary: string
+  limitations: string
+  model: string
+  is_mock: boolean
+  disclaimer: string
+}
+
+/** Previously computed analysis, or null if there is none yet (does not call the LLM). */
+export async function fetchInsights(scanId: string): Promise<PatientInsights | null> {
+  try {
+    const { data } = await http.get<PatientInsights>(`/api/scans/${encodeURIComponent(scanId)}/insights`)
+    return data
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) return null
+    throw err
+  }
+}
+
+/** Sends a few CT slices (pixels only) to the LLM. Can take 10-60 s. */
+export async function runInsights(scanId: string): Promise<PatientInsights> {
+  const { data } = await http.post<PatientInsights>(`/api/scans/${encodeURIComponent(scanId)}/insights`, null, { timeout: 120_000 })
+  return data
+}

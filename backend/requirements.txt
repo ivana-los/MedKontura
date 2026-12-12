@@ -7,4 +7,5 @@ SimpleITK>=2.3          # DICOM/NIfTI и геометрија на сликат�
 numpy>=1.26             # обработка на маски
 scikit-image>=0.22      # маска <-> контурни точки
 pytest>=8               # тестови
-httpx>=0.27             # TestClient за тестовите
+httpx>=0.27             # TestClient за тестовите + повик до LLM API
+pillow>=10              # PNG исечоци што се праќаат до LLM

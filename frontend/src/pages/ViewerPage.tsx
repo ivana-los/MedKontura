@@ -7,6 +7,7 @@ import ContourOverlay from '../components/ContourOverlay'
 import InsightsPanel from '../components/InsightsPanel'
 import OrganSelector from '../components/OrganSelector'
 import PatientInfo from '../components/PatientInfo'
+import PatientInsightsPanel from '../components/PatientInsightsPanel'
 import SegmentationPanel from '../components/SegmentationPanel'
 import SliceNavigator from '../components/SliceNavigator'
 import ThemeToggle from '../components/ThemeToggle'
@@ -124,6 +125,7 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
         {/* LEFT */}
         <aside className="order-2 space-y-6 overflow-y-auto border-line bg-panel p-4 lg:order-1 lg:border-r">
           <PatientInfo scan={scan} />
+          <PatientInsightsPanel scanId={scan.scanId} />
           <OrganSelector selected={seg.organ} onSelect={seg.setOrgan}
             statuses={seg.organStatuses}
             picked={picked}

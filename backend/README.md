@@ -36,6 +36,8 @@ Swagger (рачно тестирање): http://localhost:8000/docs
 | POST | /api/contours | {scan_id, organ, slice_index, points, status} | 201 контура |
 | PUT | /api/contours/{id} | {points?, status?} | контура |
 | DELETE | /api/contours/{id} | | 204 |
+| GET | /api/scans/{scan_id}/insights | | кеширана LLM проценка, 404 ако нема |
+| POST | /api/scans/{scan_id}/insights | | праќа CT исечоци до LLM, враќа проценка |
 | GET | /api/scans/{scan_id}/export | | ZIP: {organ}.nii.gz + manifest.json |
 
 Органи: left_lung, right_lung, heart, esophagus, spinal_cord.
@@ -72,3 +74,14 @@ Swagger (рачно тестирање): http://localhost:8000/docs
 - Една CT серија по upload; најмногу 1000 датотеки.
 - Веќе генериран орган не се пресметува повторно.
 - Задачите се извршуваат една по една; по рестарт прекинатите стануваат failed.
+
+## LLM проценка на пациентот
+`POST /api/scans/{id}/insights` рендерира 5 исечоци од CT (4 аксијални + 1 коронален, само пиксели),
+ги праќа до Anthropic API и враќа проценка на возраст, пол, знаци на пушење, телесна градба и
+можна здравствена историја (со сигурност и образложение). Резултатот се кешира во `uploads/<scan_id>/insights.json`.
+
+- Во `.env`: `ANTHROPIC_API_KEY=...` (опционално `LLM_MODEL`). Без клуч endpoint-от враќа 503.
+- `LLM_MOCK=true` враќа лажен одговор за развој.
+- Приватност: името, ID-то и другите DICOM заглавија не се праќаат. Повикот се прави само по клик во frontend-от.
+- Тоа е проценка, не дијагноза: CT не може сигурно да каже дали некој пуши.
+- Нови зависности: `httpx` (веќе беше), `pillow`. Тест: `python -m pytest -q tests/test_patient_insights.py`.
