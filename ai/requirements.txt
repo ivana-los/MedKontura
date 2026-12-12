@@ -1,0 +1,8 @@
+# Install PyTorch FIRST (CUDA build matching your driver): https://pytorch.org/get-started/locally/
+TotalSegmentator
+SimpleITK
+nibabel
+numpy
+scikit-image
+matplotlib
+pytest
