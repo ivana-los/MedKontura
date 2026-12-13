@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Types } from '@cornerstonejs/core'
-import { FilePlus2 } from 'lucide-react'
+import { FilePlus2, Save, TriangleAlert, User } from 'lucide-react'
 import CTViewer, { type ViewerApi } from '../components/CTViewer'
 import ContourEditor from '../components/ContourEditor'
 import ContourOverlay from '../components/ContourOverlay'
+import EditModeOverlay from '../components/EditModeOverlay'
+import HelpPopover from '../components/HelpPopover'
+import ExportMenu from '../components/ExportMenu'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
+import { useToast } from '../components/ui/toastContext'
 import InsightsPanel from '../components/InsightsPanel'
 import Logo from '../components/Logo'
 import OrganSelector from '../components/OrganSelector'
@@ -33,6 +38,10 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
   const [tool, setTool] = useState<ViewerTool>('windowLevel')
   const [showContour, setShowContour] = useState(true)
   const [drawMode, setDrawMode] = useState(false)
+  const [voi, setVoi] = useState<{ lower: number; upper: number } | null>(null)
+  type Confirm = { title: string; message: string; confirmLabel: string; danger?: boolean; onConfirm: () => void }
+  const [confirm, setConfirm] = useState<Confirm | null>(null)
+  const toast = useToast()
   const tick = useViewportTick(viewport?.element ?? null)
 
   const organ = getOrgan(seg.organ)
@@ -87,32 +96,169 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
 
   const goTo = useCallback((i: number) => setIndex(Math.min(total - 1, Math.max(0, i))), [total])
 
-  // keyboard: arrows / page keys scroll slices
+  const hasResult = seg.segmentation !== null && seg.status !== 'rejected'
+  const organLabel = organ.label
+
+  const startEdit = () => {
+    setDrawMode(false)
+    seg.startEdit()
+  }
+  const stopEdit = () => {
+    setDrawMode(false)
+    seg.stopEdit()
+  }
+  const clearSlice = () => {
+    seg.snapshot()
+    seg.setSlicePolygons(index, [])
+    toast(`Контурата на слајс ${index + 1} е избришана.`, { tone: 'info', action: { label: 'Врати', onClick: seg.undo } })
+  }
+  const resetToAi = () => {
+    seg.resetContour()
+    toast('Сите твои измени се поништени. Ја гледаш оригиналната AI контура.', { tone: 'info', action: { label: 'Врати', onClick: seg.undo } })
+  }
+  const save = async () => {
+    const ok = await seg.saveDraft()
+    if (ok) toast(`Зачувано: ${organLabel}.`)
+    return ok
+  }
+  const accept = async () => {
+    if (await seg.accept()) toast(`Одобрено и зачувано: ${organLabel}.`)
+  }
+  const reject = () => {
+    const id = seg.organ
+    void seg.reject()
+    toast(`Одбиено: ${organLabel}. Контурата е отфрлена.`, { tone: 'warn', action: { label: 'Врати', onClick: () => seg.restoreRejected(id) } })
+  }
+  const generate = () => {
+    const run = () => (picked.length > 0 ? seg.generateMany(picked) : seg.generate())
+    if (seg.anyDirty) {
+      setConfirm({
+        title: 'Да генерираме одново?',
+        message: 'Имате неодобрени измени. Новото генерирање ќе ги замени постојните контури и вашите поправки.',
+        confirmLabel: 'Генерирај одново',
+        danger: true,
+        onConfirm: run,
+      })
+    } else void run()
+  }
+  const removeSaved = (s: Parameters<typeof seg.removeSaved>[0]) =>
+    setConfirm({
+      title: 'Да го избришеме резултатот?',
+      message: `„${getOrgan(s.organ).label}“ ќе биде трајно избришан од зачуваните резултати. Ова не може да се врати.`,
+      confirmLabel: 'Избриши',
+      danger: true,
+      onConfirm: () => void seg.removeSaved(s),
+    })
+  const newScan = () => {
+    if (!seg.anyDirty) return onNewScan()
+    setConfirm({
+      title: 'Има незачувани промени',
+      message: 'Ако отворите нова снимка, измените што не сте ги зачувале или одобриле ќе се изгубат.',
+      confirmLabel: 'Отвори нова снимка',
+      danger: true,
+      onConfirm: onNewScan,
+    })
+  }
+
+  // browser tab close / reload with unsaved edits
+  useEffect(() => {
+    if (!seg.anyDirty) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [seg.anyDirty])
+
+  // keyboard: arrows / page keys scroll slices; E = edit, D = draw, Ctrl+Z / Ctrl+Shift+Z = undo / redo, Esc = leave edit
+  const kb = useRef({ editing, drawing, hasResult, seg, startEdit, stopEdit, goTo, index, total })
+  useEffect(() => {
+    kb.current = { editing, drawing, hasResult, seg, startEdit, stopEdit, goTo, index, total }
+  })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       if (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') return
+      if (t.tagName === 'TEXTAREA' || t.isContentEditable) return
+      if (document.querySelector('[role="dialog"],[role="alertdialog"]')) return // a dialog is open: leave the keys to it
+      const k = kb.current
+      const mod = e.ctrlKey || e.metaKey
+      const key = e.key.toLowerCase()
+
+      if (mod && (key === 'z' || key === 'y')) {
+        if (!k.editing) return
+        if (key === 'y' || e.shiftKey) k.seg.redo()
+        else k.seg.undo()
+        e.preventDefault()
+        return
+      }
+      if (mod || e.altKey) return
+
+      if (key === 'e' && k.hasResult) {
+        if (k.editing) k.stopEdit()
+        else k.startEdit()
+        e.preventDefault()
+        return
+      }
+      if (key === 'd' && k.editing) {
+        setDrawMode(!k.drawing)
+        e.preventDefault()
+        return
+      }
+      if (key === 'escape' && k.editing && !k.drawing) {
+        k.stopEdit()
+        e.preventDefault()
+        return
+      }
+
       const step = e.shiftKey ? 10 : 1
-      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp') goTo(index - step)
-      else if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown') goTo(index + step)
-      else if (e.key === 'Home') goTo(0)
-      else if (e.key === 'End') goTo(total - 1)
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp') k.goTo(k.index - step)
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown') k.goTo(k.index + step)
+      else if (e.key === 'Home') k.goTo(0)
+      else if (e.key === 'End') k.goTo(k.total - 1)
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [goTo, index, total])
+  }, [])
+
+  const { patient, meta } = scan
 
   return (
     <div className="flex h-full min-h-screen flex-col lg:h-screen lg:min-h-0">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-bg/80 px-4 backdrop-blur">
-        <Logo className="h-10" compact />
-        <div className="hidden text-[11.5px] text-muted md:block">Прототип. Не е клинички валидиран и не е за дијагностика.</div>
-        <div className="flex items-center gap-2">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-bg/80 px-4 backdrop-blur">
+        <div className="flex min-w-0 items-center gap-4">
+          <Logo className="h-10 shrink-0" compact />
+          {/* always-visible patient identity: a doctor must never have to guess whose scan this is */}
+          <div className="hidden min-w-0 items-center gap-2 rounded-lg border border-line bg-panel px-3 py-1.5 md:flex" title={`${patient.name} · ID ${patient.id} · ${meta.studyDescription}`}>
+            <User className="h-4 w-4 shrink-0 text-muted" />
+            <span className="truncate text-[13px] font-semibold">{patient.name}</span>
+            <span className="shrink-0 font-mono text-[11.5px] text-muted">ID {patient.id}</span>
+            <span className="hidden shrink-0 text-[11.5px] text-muted xl:inline">· {meta.modality} {meta.studyDate}</span>
+          </div>
+          <span
+            className="hidden shrink-0 items-center gap-1 rounded-full border border-warn/40 bg-warn/10 px-2.5 py-1 text-[11px] font-semibold text-warn lg:inline-flex"
+            title="Прототип. Не е клинички валидиран и не е за дијагностика."
+          >
+            <TriangleAlert className="h-3 w-3" /> Прототип · не е за дијагноза
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {seg.dirty && <span className="hidden text-[12px] font-medium text-warn sm:inline">● Незачувани измени</span>}
+          <button
+            className={`btn ${seg.dirty ? '!border-warn/60' : ''}`}
+            disabled={seg.busy || !hasResult}
+            onClick={() => void save()}
+            title="Зачувај ја тековната контура без да ја одобриш"
+          >
+            <Save className="h-4 w-4" /> Зачувај
+          </button>
+          <ExportMenu scanId={scan.scanId} hasResult={hasResult} hasSaved={seg.saved.length > 0} busy={seg.busy} onSave={save} onImage={downloadImage} />
+          <span className="mx-1 hidden h-6 w-px bg-line sm:block" />
+          <HelpPopover />
           <ThemeToggle />
-          <button className="btn" onClick={onNewScan}>
-            <FilePlus2 className="h-4 w-4" /> Нова снимка
+          <button className="btn" onClick={newScan}>
+            <FilePlus2 className="h-4 w-4" /> <span className="hidden sm:inline">Нова снимка</span>
           </button>
         </div>
       </header>
@@ -137,9 +283,30 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
             apiRef={apiRef}
             tool={tool}
             onToolChange={setTool}
+            voi={voi}
             showContour={showContour}
             onToggleContour={() => setShowContour((v) => !v)}
             contourAvailable={contourVisible}
+            contour={{
+              organLabel,
+              organColor: organ.color,
+              status: seg.status,
+              hasResult,
+              busy: seg.busy,
+              pickedCount: picked.length,
+              canUndo: seg.canUndo,
+              canRedo: seg.canRedo,
+              drawing,
+              sliceHasContour: polygons.length > 0,
+              onGenerate: generate,
+              onStartEdit: startEdit,
+              onStopEdit: stopEdit,
+              onUndo: seg.undo,
+              onRedo: seg.redo,
+              onToggleDraw: () => setDrawMode(!drawing),
+              onClearSlice: clearSlice,
+              onResetToAi: resetToAi,
+            }}
           />
           <div className="min-h-0 flex-1">
             <CTViewer
@@ -149,6 +316,7 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
               onIndexChange={setIndex}
               apiRef={apiRef}
               onViewportChange={setViewport}
+              onVoiChange={setVoi}
             >
               <ContourOverlay viewport={viewport} polygons={polygons} color={organ.color} visible={showContour && !editing && !hidden.includes(seg.organ)} tick={tick} />
               {others.map((o) => (
@@ -163,29 +331,19 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
                   tick={tick}
                   drawMode={drawing}
                   onChange={(polys) => seg.setSlicePolygons(index, polys)}
+                  onGestureStart={seg.snapshot}
                   onDrawFinished={() => setDrawMode(false)}
                   onWheelSlice={(d) => goTo(index + d)}
                 />
               )}
+              <EditModeOverlay editing={editing} drawing={drawing} slice={index} onDone={stopEdit} />
             </CTViewer>
           </div>
           <SliceNavigator index={index} total={total} onChange={goTo} contourSlices={contourSlices} color={organ.color} gaps={scan.issues.gaps} />
         </main>
 
-        {/* RIGHT */}
-        <aside className="order-3 overflow-y-auto border-line bg-panel p-4 lg:border-l">
-          <InsightsPanel
-            scanId={scan.scanId}
-            busy={seg.busy}
-            hasResult={seg.segmentation !== null && seg.status !== 'rejected'}
-            onSave={seg.saveDraft}
-            onImage={downloadImage}
-            onGoToSlice={(i) => {
-              const local = scan.sliceMap.toLocal[i]
-              if (local !== undefined) goTo(local)
-            }}
-            version={seg.saved}
-          />
+        {/* RIGHT: workflow first, numbers and metrics after */}
+        <aside className="order-3 space-y-6 overflow-y-auto border-line bg-panel p-4 lg:border-l">
           <SegmentationPanel
             scan={scan}
             organ={seg.organ}
@@ -193,28 +351,39 @@ export default function ViewerPage({ scan, onNewScan }: { scan: Scan; onNewScan:
             segmentation={seg.segmentation}
             error={seg.error}
             busy={seg.busy}
-            currentSlice={index}
-            currentSliceHasContour={polygons.length > 0}
-            drawMode={drawing}
             saved={seg.saved}
             savedError={seg.savedError}
             pickedCount={picked.length}
-            onGenerate={() => (picked.length > 0 ? seg.generateMany(picked) : seg.generate())}
-            onAccept={seg.accept}
-            onReject={seg.reject}
-            onStartEdit={() => {
-              setDrawMode(false)
-              seg.startEdit()
-            }}
-            onStopEdit={seg.stopEdit}
-            onResetContour={seg.resetContour}
-            onToggleDraw={() => setDrawMode(!drawing)}
-            onClearSlice={() => seg.setSlicePolygons(index, [])}
+            onGenerate={generate}
+            onAccept={() => void accept()}
+            onReject={reject}
+            onStartEdit={startEdit}
+            onStopEdit={stopEdit}
             onLoadSaved={seg.loadSaved}
-            onRemoveSaved={seg.removeSaved}
+            onRemoveSaved={removeSaved}
+          />
+          <InsightsPanel
+            scanId={scan.scanId}
+            onGoToSlice={(i) => {
+              const local = scan.sliceMap.toLocal[i]
+              if (local !== undefined) goTo(local)
+            }}
+            version={seg.saved}
           />
         </aside>
       </div>
+
+      {confirm && (
+        <ConfirmDialog
+          {...confirm}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            const run = confirm.onConfirm
+            setConfirm(null)
+            run()
+          }}
+        />
+      )}
     </div>
   )
 }

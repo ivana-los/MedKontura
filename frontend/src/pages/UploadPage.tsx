@@ -1,3 +1,4 @@
+import { FileUp, ScanSearch, ShieldCheck, Sparkles } from 'lucide-react'
 import FileUpload from '../components/FileUpload'
 import Logo from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
@@ -12,9 +13,23 @@ export default function UploadPage({ onUploaded }: { onUploaded: (scan: Scan) =>
         <p className="mt-2 max-w-md text-muted">Качете CT снимка, генерирајте контури со AI, па проверете и поправете ги.</p>
       </div>
 
+      <ol className="grid w-full max-w-xl grid-cols-3 gap-2 text-center text-[12px] text-ink-2" aria-label="Чекори">
+        {[
+          { Icon: FileUp, n: 1, t: 'Качете CT снимка' },
+          { Icon: Sparkles, n: 2, t: 'AI предлага контури' },
+          { Icon: ScanSearch, n: 3, t: 'Проверете и одобрете' },
+        ].map(({ Icon, n, t }) => (
+          <li key={n} className="flex flex-col items-center gap-1.5 rounded-xl border border-line bg-panel px-2 py-3">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/12 text-accent"><Icon className="h-4 w-4" /></span>
+            <span><span className="font-mono text-muted">{n}.</span> {t}</span>
+          </li>
+        ))}
+      </ol>
+
       <FileUpload onUploaded={onUploaded} />
 
       <p className="max-w-md text-center text-[11.5px] leading-relaxed text-muted">
+        <ShieldCheck className="mr-1 inline h-3.5 w-3.5 align-text-bottom" />
         Хакатонски прототип. Не е медицинско средство и не е за дијагноза или терапија.
       </p>
     </div>

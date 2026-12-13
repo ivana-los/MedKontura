@@ -8,6 +8,8 @@
   --t-panel: #ffffff;
   --t-panel-2: #f1f5f9;
   --t-line: #dbe2ea;
+  --t-line-strong: #b9c5d3;
+  --t-hover: #e6ecf3;
   --t-muted: #5b6b7d;
   --t-ink: #0f1b2a;
   --t-ink-2: #3b4a5c;
@@ -24,6 +26,8 @@
   --t-panel: #111820;
   --t-panel-2: #18212c;
   --t-line: #243040;
+  --t-line-strong: #34465c;
+  --t-hover: #1f2b39;
   --t-muted: #8b9aab;
   --t-ink: #e6edf3;
   --t-ink-2: #cbd5e1;
@@ -92,5 +96,64 @@ input[type='range'] {
   }
   .section-title {
     @apply mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted;
+  }
+}
+
+/* ---------- UI polish ---------- */
+
+:focus-visible {
+  outline: 2px solid var(--t-accent-2);
+  outline-offset: 2px;
+}
+
+/* contour point handles: grow on hover so the doctor sees what will be grabbed */
+.contour-handle-dot {
+  transition: r 120ms ease, stroke-width 120ms ease;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7));
+}
+.contour-handle:hover .contour-handle-dot {
+  r: 8;
+  stroke-width: 3;
+}
+.contour-handle:active {
+  cursor: grabbing !important;
+}
+
+/* keyboard key cap used in tooltips / help */
+.kbd {
+  @apply inline-flex min-w-[1.35rem] items-center justify-center rounded border border-line bg-panel-2 px-1 font-mono text-[10.5px] font-medium leading-5 text-ink-2;
+  box-shadow: 0 1px 0 var(--t-line);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.toast-in {
+  animation: toast-in 160ms ease-out;
+}
+
+@keyframes pulse-ring {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--t-accent-2) 85%, transparent);
+  }
+  50% {
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--t-accent-2) 35%, transparent);
+  }
+}
+.edit-ring {
+  animation: pulse-ring 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .edit-ring,
+  .toast-in {
+    animation: none;
   }
 }

@@ -28,6 +28,8 @@ interface Props {
   onIndexChange: (index: number) => void
   apiRef: RefObject<ViewerApi | null>
   onViewportChange: (vp: Types.IStackViewport | null) => void
+  /** current window / level range, for the toolbar's "active preset" highlight */
+  onVoiChange?: (voi: { lower: number; upper: number } | null) => void
   /** overlay layers (ContourOverlay / ContourEditor) are rendered inside the viewer container */
   children?: ReactNode
 }
@@ -36,7 +38,7 @@ interface Props {
  * Cornerstone3D stack viewport: shows the CT series, wheel = scroll, left = W/L (or pan/zoom),
  * middle = pan, right = zoom. Reports the current slice back through onIndexChange.
  */
-export default function CTViewer({ slices, modality, currentIndex, onIndexChange, apiRef, onViewportChange, children }: Props) {
+export default function CTViewer({ slices, modality, currentIndex, onIndexChange, apiRef, onViewportChange, onVoiChange, children }: Props) {
   const elementRef = useRef<HTMLDivElement>(null)
   const [viewport, setViewport] = useState<Types.IStackViewport | null>(null)
   const [stackReady, setStackReady] = useState(false)
@@ -46,9 +48,11 @@ export default function CTViewer({ slices, modality, currentIndex, onIndexChange
   // keep the latest callbacks without re-subscribing to Cornerstone events
   const onIndexChangeRef = useRef(onIndexChange)
   const onViewportChangeRef = useRef(onViewportChange)
+  const onVoiChangeRef = useRef(onVoiChange)
   useEffect(() => {
     onIndexChangeRef.current = onIndexChange
     onViewportChangeRef.current = onViewportChange
+    onVoiChangeRef.current = onVoiChange
   })
 
   // 1) create the viewport
@@ -114,7 +118,10 @@ export default function CTViewer({ slices, modality, currentIndex, onIndexChange
     const onNewImage = () => onIndexChangeRef.current(viewport.getCurrentImageIdIndex())
     const onVoi = () => {
       const r = viewport.getProperties().voiRange
-      if (r) setVoi({ lower: r.lower, upper: r.upper })
+      if (r) {
+        setVoi({ lower: r.lower, upper: r.upper })
+        onVoiChangeRef.current?.({ lower: r.lower, upper: r.upper })
+      }
     }
     el.addEventListener(Enums.Events.STACK_NEW_IMAGE, onNewImage)
     el.addEventListener(Enums.Events.VOI_MODIFIED, onVoi)
@@ -173,15 +180,19 @@ export default function CTViewer({ slices, modality, currentIndex, onIndexChange
       {/* corner annotations */}
       {stackReady && (
         <>
-          <div className="pointer-events-none absolute left-3 top-3 font-mono text-[11.5px] leading-5 text-slate-300/90">
+          <div className="pointer-events-none absolute left-3 top-3 font-mono text-[12px] leading-5 text-slate-200">
             <div>Слајс {currentIndex + 1} / {slices.length}</div>
             <div className="text-slate-400">{modality}</div>
           </div>
-          <div className="pointer-events-none absolute bottom-2 left-3 text-[11px] text-slate-500">
-            тркалце: слајдови · лев клик: алатка · среден: помести · десен: зум
+          {/* patient-side markers (radiological convention: patient's right is on the left of the screen) */}
+          <div className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 select-none" title="Десно на пациентот">
+            <span className="grid h-6 w-6 place-items-center rounded-full bg-white/10 font-mono text-[12px] font-bold text-slate-200">R</span>
+          </div>
+          <div className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 select-none" title="Лево на пациентот">
+            <span className="grid h-6 w-6 place-items-center rounded-full bg-white/10 font-mono text-[12px] font-bold text-slate-200">L</span>
           </div>
           {voi && (
-            <div className="pointer-events-none absolute right-3 top-3 text-right font-mono text-[11.5px] leading-5 text-slate-300/90">
+            <div className="pointer-events-none absolute right-3 top-3 text-right font-mono text-[12px] leading-5 text-slate-200">
               <div>W {Math.round(voi.upper - voi.lower)}</div>
               <div>L {Math.round((voi.upper + voi.lower) / 2)}</div>
             </div>
@@ -200,7 +211,7 @@ export default function CTViewer({ slices, modality, currentIndex, onIndexChange
         <div className="absolute inset-0 grid place-items-center p-6 text-center">
           <div className="max-w-sm text-sm text-danger">
             <TriangleAlert className="mx-auto mb-2 h-6 w-6" />
-            Could not display the images: {error}
+            Сликите не може да се прикажат: {error}
           </div>
         </div>
       )}

@@ -11,6 +11,8 @@ interface Props {
   /** true while the user is drawing a brand-new contour point by point */
   drawMode: boolean
   onChange: (polygons: Polygon[]) => void
+  /** called once before every discrete edit (drag start, new point, delete, new contour) so it can be undone */
+  onGestureStart: () => void
   onDrawFinished: () => void
   /** wheel while drawing (the capture layer would otherwise swallow scrolling) */
   onWheelSlice: (direction: 1 | -1) => void
@@ -27,21 +29,26 @@ const CLOSE_DISTANCE_PX = 12
  *  - "Add contour" (drawMode) -> click to place points, click the first point / Enter to close
  * Empty areas stay click-through, so pan / zoom / W-L keep working on the CT underneath.
  */
-export default function ContourEditor({ viewport, polygons, color, tick, drawMode, onChange, onDrawFinished, onWheelSlice }: Props) {
+export default function ContourEditor({ viewport, polygons, color, tick, drawMode, onChange, onGestureStart, onDrawFinished, onWheelSlice }: Props) {
   void tick
   const [draft, setDraft] = useState<Point[]>([])
 
   // latest values for window-level listeners (avoids stale closures while dragging)
   const polysRef = useRef(polygons)
   const onChangeRef = useRef(onChange)
+  const gestureRef = useRef(onGestureStart)
   useEffect(() => {
     polysRef.current = polygons
     onChangeRef.current = onChange
+    gestureRef.current = onGestureStart
   })
 
   const finishDraft = useCallback(
     (points: Point[]) => {
-      if (points.length >= MIN_POINTS) onChangeRef.current([...polysRef.current, points])
+      if (points.length >= MIN_POINTS) {
+        gestureRef.current()
+        onChangeRef.current([...polysRef.current, points])
+      }
       setDraft([])
       onDrawFinished()
     },
@@ -67,10 +74,16 @@ export default function ContourEditor({ viewport, polygons, color, tick, drawMod
   }
 
   /** follows the mouse until release (window listeners, so fast drags never "lose" the handle) */
-  const startDrag = (pi: number, vi: number) => {
+  const startDrag = (pi: number, vi: number, alreadySnapshotted = false) => {
+    let snapshotted = alreadySnapshotted
     const move = (e: PointerEvent) => {
       const p = canvasToImage(viewport, eventToCanvas(viewport, e))
-      if (p) replacePoint(pi, vi, p)
+      if (!p) return
+      if (!snapshotted) {
+        snapshotted = true // one undo step per drag, taken at the first real movement (a plain click changes nothing)
+        gestureRef.current()
+      }
+      replacePoint(pi, vi, p)
     }
     const up = () => {
       window.removeEventListener('pointermove', move)
@@ -84,14 +97,16 @@ export default function ContourEditor({ viewport, polygons, color, tick, drawMod
     e.stopPropagation()
     const p = canvasToImage(viewport, eventToCanvas(viewport, e))
     if (!p) return
+    onGestureStart()
     onChange(polygons.map((poly, i) => (i === pi ? [...poly.slice(0, afterIndex + 1), p, ...poly.slice(afterIndex + 1)] : poly)))
-    startDrag(pi, afterIndex + 1)
+    startDrag(pi, afterIndex + 1, true)
   }
 
   const removePoint = (e: React.SyntheticEvent, pi: number, vi: number) => {
     e.preventDefault()
     e.stopPropagation()
     const poly = polygons[pi]
+    onGestureStart()
     if (poly.length <= MIN_POINTS) onChange(polygons.filter((_, i) => i !== pi))
     else onChange(polygons.map((p, i) => (i === pi ? p.filter((_, j) => j !== vi) : p)))
   }
@@ -115,6 +130,16 @@ export default function ContourEditor({ viewport, polygons, color, tick, drawMod
 
   return (
     <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-label="Contour editor">
+      {/* the contour itself: stays visible while editing and while drawing a new one */}
+      <g pointerEvents="none">
+        {projected.map((pts, pi) => {
+          const ok = pts.filter((p): p is Point => p !== null)
+          return ok.length > 2 ? (
+            <polygon key={`o-${pi}`} points={ok.map((p) => p.join(',')).join(' ')} fill={color} fillOpacity={0.08} stroke={color} strokeWidth={2} strokeLinejoin="round" />
+          ) : null
+        })}
+      </g>
+
       {drawMode && (
         <rect
           width="100%"
@@ -154,22 +179,21 @@ export default function ContourEditor({ viewport, polygons, color, tick, drawMod
         projected.map((pts, pi) =>
           pts.map((p, vi) =>
             p ? (
-              <circle
+              <g
                 key={`h-${pi}-${vi}`}
-                cx={p[0]}
-                cy={p[1]}
-                r={5}
-                fill="#fff"
-                stroke={color}
-                strokeWidth={2}
-                style={{ pointerEvents: 'all', cursor: 'move' }}
+                className="contour-handle"
+                style={{ pointerEvents: 'all', cursor: 'grab' }}
                 onPointerDown={(e) => {
                   e.stopPropagation()
                   startDrag(pi, vi)
                 }}
                 onDoubleClick={(e) => removePoint(e, pi, vi)}
                 onContextMenu={(e) => removePoint(e, pi, vi)}
-              />
+              >
+                {/* invisible larger target: easier to grab on a trackpad / for tired eyes */}
+                <circle cx={p[0]} cy={p[1]} r={11} fill="transparent" />
+                <circle className="contour-handle-dot" cx={p[0]} cy={p[1]} r={5.5} fill="#fff" stroke={color} strokeWidth={2.25} />
+              </g>
             ) : null,
           ),
         )}

@@ -235,7 +235,7 @@ export default function PatientInsightsPanel({ scanId }: { scanId: string }) {
                       <X className="h-4 w-4" /> Одбиј ги преостанатите
                     </button>
                     <button className="btn !py-1.5" disabled={review.pending === review.total} onClick={() => applyDecisions({})}>
-                      <RotateCcw className="h-4 w-4" /> Врати
+                      <RotateCcw className="h-4 w-4" /> Поништи ги одлуките
                     </button>
                   </div>
                 </div>
@@ -305,11 +305,11 @@ export default function PatientInsightsPanel({ scanId }: { scanId: string }) {
     <section>
       <button
         type="button"
-        className="btn btn-primary w-full !justify-start !py-2.5 text-left"
+        className="btn w-full !justify-start !py-2.5 text-left"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
       >
-        <Sparkles className="h-4 w-4" />
+        <Sparkles className="h-4 w-4 text-accent" />
         <span className="flex-1">AI проценка на пациентот</span>
         {busy && <Loader2 className="h-4 w-4 animate-spin" />}
       </button>

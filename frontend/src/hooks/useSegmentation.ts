@@ -11,9 +11,16 @@ interface OrganState {
   /** untouched AI result, used by "Reset contour" */
   original: SliceContours | null
   error: string | null
+  /** undo / redo history of the doctor's edits (snapshots of all slices) */
+  past: SliceContours[]
+  future: SliceContours[]
+  /** edited (or freshly generated) since the last save / approval */
+  dirty: boolean
 }
 
-const emptyState = (): OrganState => ({ status: 'idle', seg: null, original: null, error: null })
+const HISTORY_LIMIT = 60
+
+const emptyState = (): OrganState => ({ status: 'idle', seg: null, original: null, error: null, past: [], future: [], dirty: false })
 
 const initialStates = () =>
   Object.fromEntries(ORGAN_IDS.map((id) => [id, emptyState()])) as Record<OrganId, OrganState>
@@ -58,7 +65,7 @@ export function useSegmentation(scan: Scan) {
     patch(organ, { status: 'processing', error: null })
     try {
       const seg = await segmentScan(scan, organ)
-      patch(organ, { status: 'ready', seg, original: cloneSlices(seg.slices), error: null })
+      patch(organ, { status: 'ready', seg, original: cloneSlices(seg.slices), error: null, past: [], future: [], dirty: false })
     } catch (e) {
       patch(organ, { status: 'error', error: getErrorMessage(e) })
     }
@@ -71,7 +78,7 @@ export function useSegmentation(scan: Scan) {
         patch(id, { status: 'processing', error: null })
         try {
           const seg = await segmentScan(scan, id)
-          patch(id, { status: 'ready', seg, original: cloneSlices(seg.slices) })
+          patch(id, { status: 'ready', seg, original: cloneSlices(seg.slices), past: [], future: [], dirty: false })
         } catch (e) {
           patch(id, { status: 'error', error: getErrorMessage(e) })
         }
@@ -89,7 +96,8 @@ export function useSegmentation(scan: Scan) {
       const list = await listContours(scan)
       setSaved(list)
       const fresh = list.find((s) => s.organ === organ)
-      if (fresh) patch(organ, { seg: fresh, status: fresh.status === 'accepted' ? 'accepted' : 'ready', error: null })
+      if (fresh) patch(organ, { seg: fresh, status: fresh.status === 'accepted' ? 'accepted' : 'ready', error: null, dirty: false })
+      else patch(organ, { dirty: false })
       return true
     } catch (e) {
       patch(organ, { error: getErrorMessage(e) })
@@ -112,24 +120,59 @@ export function useSegmentation(scan: Scan) {
       setStates((prev) => {
         const st = prev[organ]
         if (!st.seg) return prev
-        return { ...prev, [organ]: { ...st, seg: { ...st.seg, slices: { ...st.seg.slices, [sliceIndex]: polygons } } } }
+        return { ...prev, [organ]: { ...st, dirty: true, seg: { ...st.seg, slices: { ...st.seg.slices, [sliceIndex]: polygons } } } }
       })
     },
     [organ],
   )
 
+  /** Remembers the current contours so the next change can be undone (call right BEFORE changing them). */
+  const snapshot = useCallback(() => {
+    setStates((prev) => {
+      const st = prev[organ]
+      if (!st.seg) return prev
+      const past = [...st.past, cloneSlices(st.seg.slices)].slice(-HISTORY_LIMIT)
+      return { ...prev, [organ]: { ...st, past, future: [] } }
+    })
+  }, [organ])
+
+  const undo = useCallback(() => {
+    setStates((prev) => {
+      const st = prev[organ]
+      if (!st.seg || st.past.length === 0) return prev
+      const past = st.past.slice(0, -1)
+      const slices = st.past[st.past.length - 1]
+      return { ...prev, [organ]: { ...st, past, future: [...st.future, cloneSlices(st.seg.slices)], dirty: true, seg: { ...st.seg, slices } } }
+    })
+  }, [organ])
+
+  const redo = useCallback(() => {
+    setStates((prev) => {
+      const st = prev[organ]
+      if (!st.seg || st.future.length === 0) return prev
+      const future = st.future.slice(0, -1)
+      const slices = st.future[st.future.length - 1]
+      return { ...prev, [organ]: { ...st, future, past: [...st.past, cloneSlices(st.seg.slices)], dirty: true, seg: { ...st.seg, slices } } }
+    })
+  }, [organ])
+
+  /** Back to the untouched AI result (undoable). */
   const resetContour = useCallback(() => {
-    if (!current.seg || !current.original) return
-    patch(organ, { seg: { ...current.seg, slices: cloneSlices(current.original) } })
-  }, [current.original, current.seg, organ, patch])
+    setStates((prev) => {
+      const st = prev[organ]
+      if (!st.seg || !st.original) return prev
+      const past = [...st.past, cloneSlices(st.seg.slices)].slice(-HISTORY_LIMIT)
+      return { ...prev, [organ]: { ...st, past, future: [], dirty: true, seg: { ...st.seg, slices: cloneSlices(st.original!) } } }
+    })
+  }, [organ])
 
   const decide = useCallback(
-    async (decision: 'accepted' | 'rejected') => {
-      if (!current.seg) return
+    async (decision: 'accepted' | 'rejected'): Promise<boolean> => {
+      if (!current.seg) return false
       if (decision === 'rejected') {
         // The backend has no "rejected" state, so this only discards the result in the UI.
         patch(organ, { seg: { ...current.seg, status: 'rejected' }, status: 'rejected', error: null })
-        return
+        return true
       }
       setBusy(true)
       try {
@@ -142,9 +185,14 @@ export function useSegmentation(scan: Scan) {
           original: fresh ? cloneSlices(fresh.slices) : null,
           status: 'accepted',
           error: null,
+          past: [],
+          future: [],
+          dirty: false,
         })
+        return true
       } catch (e) {
         patch(organ, { error: getErrorMessage(e) })
+        return false
       } finally {
         setBusy(false)
       }
@@ -152,11 +200,23 @@ export function useSegmentation(scan: Scan) {
     [current.seg, organ, patch, scan],
   )
 
+  /** Undo a reject: bring the discarded result back for review. */
+  const restoreRejected = useCallback(
+    (id: OrganId) => {
+      setStates((prev) => {
+        const st = prev[id]
+        if (!st.seg || st.status !== 'rejected') return prev
+        return { ...prev, [id]: { ...st, status: 'ready', seg: { ...st.seg, status: 'pending' } } }
+      })
+    },
+    [],
+  )
+
   const loadSaved = useCallback(
     (seg: Segmentation) => {
       const status: SegmentationStatus =
         seg.status === 'accepted' ? 'accepted' : seg.status === 'rejected' ? 'rejected' : 'ready'
-      patch(seg.organ, { seg, original: cloneSlices(seg.slices), status, error: null })
+      patch(seg.organ, { seg, original: cloneSlices(seg.slices), status, error: null, past: [], future: [], dirty: false })
       setOrgan(seg.organ)
     },
     [patch],
@@ -184,9 +244,19 @@ export function useSegmentation(scan: Scan) {
     [states],
   )
 
+  const anyDirty = useMemo(() => ORGAN_IDS.some((id) => states[id].dirty && states[id].status !== 'rejected'), [states])
+
   return {
     organ,
     setOrgan,
+    canUndo: current.past.length > 0,
+    canRedo: current.future.length > 0,
+    dirty: current.dirty,
+    anyDirty,
+    snapshot,
+    undo,
+    redo,
+    restoreRejected,
     status: current.status,
     segmentation: current.seg,
     error: current.error,

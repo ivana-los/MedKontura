@@ -1,13 +1,10 @@
 import { useEffect, useState } from 'react'
-import { exportUrl, fetchMetrics } from '../services/api'
+import { TriangleAlert, ScanSearch } from 'lucide-react'
+import { fetchMetrics } from '../services/api'
 import { getOrgan } from '../utils/organs'
 
 interface Props {
   scanId: string
-  busy: boolean
-  hasResult: boolean
-  onSave: () => Promise<boolean>
-  onImage: () => void
   onGoToSlice: (backendIndex: number) => void
   /** changes whenever something was saved, so the metrics are reloaded */
   version: unknown
@@ -23,23 +20,12 @@ export default function InsightsPanel(p: Props) {
       .catch(() => setError('Метриките не се достапни.'))
   }, [p.scanId, p.version])
 
-  return (
-    <div className="mb-6 space-y-3">
-      <div className="grid grid-cols-3 gap-2">
-        <button className="btn" disabled={p.busy || !p.hasResult} onClick={() => void p.onSave()}>Зачувај</button>
-        <button
-          className="btn"
-          disabled={p.busy || (!p.hasResult && !data?.organs.length)}
-          onClick={async () => {
-            if (!p.hasResult || (await p.onSave())) window.location.assign(exportUrl(p.scanId))
-          }}
-        >
-          Маски
-        </button>
-        <button className="btn" onClick={p.onImage}>PNG</button>
-      </div>
+  // nothing to show before the first result: an empty "accuracy" heading was just noise
+  if (!error && !data?.organs.length) return null
 
-      <h3 className="section-title">Точност (совпаѓање AI–лекар)</h3>
+  return (
+    <div className="space-y-3">
+      <h3 className="section-title">Точност: совпаѓање AI и лекар</h3>
       {error && <p className="text-[12px] text-warn">{error}</p>}
       {data?.organs.map((m) => {
         // Before the doctor approves, an unchanged AI result trivially "matches" itself (100 %), which says
@@ -52,13 +38,23 @@ export default function InsightsPanel(p: Props) {
           <div className="font-mono text-2xl">{shownDice}%</div>
           <div className="text-[11px] text-muted">{m.approved ? 'Dice по одобрување' : 'Прелиминарно: лекарот уште не одобрил'}</div>
           <div>Волумен: {m.volume_ml} mL (промена {m.delta_ml} mL)</div>
-          {m.truncated && <div className="text-danger">Го допира првиот или последниот слајс: волуменот може да е нецелосен.</div>}
+          {m.truncated && (
+            <div className="mt-1 flex gap-1.5 text-danger">
+              <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Го допира првиот или последниот слајс: волуменот може да е нецелосен.
+            </div>
+          )}
           {m.review_slices.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1 text-warn">
-              Проверете слајдови:
-              {m.review_slices.map((i) => (
-                <button key={i} className="underline" onClick={() => p.onGoToSlice(i)}>{i + 1}</button>
-              ))}
+            <div className="mt-2 border-t border-line pt-2">
+              <div className="mb-1 flex items-center gap-1 text-[11.5px] font-semibold text-warn">
+                <ScanSearch className="h-3.5 w-3.5" /> Препорачано за проверка (кликни за скок):
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {m.review_slices.map((i) => (
+                  <button key={i} className="rounded-md border border-warn/40 px-2 py-0.5 font-mono text-[12px] text-warn hover:bg-warn/10" onClick={() => p.onGoToSlice(i)}>
+                    {i + 1}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>

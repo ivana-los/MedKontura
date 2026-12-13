@@ -26,9 +26,9 @@ export default function SliceNavigator({ index, total, onChange, contourSlices, 
 
       <div className="relative flex-1">
         {/* contour ticks */}
-        <div className="pointer-events-none absolute inset-x-[7px] top-1/2 h-1.5 -translate-y-1/2" aria-hidden>
+        <div className="pointer-events-none absolute inset-x-[7px] top-1/2 h-2.5 -translate-y-1/2" aria-hidden>
           {contourSlices.map((s) => (
-            <span key={s} className="absolute top-0 h-full w-px opacity-60" style={{ left: `${pct(s)}%`, background: color }} />
+            <span key={s} className="absolute top-0 h-full w-[2px] opacity-90" style={{ left: `${pct(s)}%`, background: color }} />
           ))}
         </div>
         {/* missing-slice markers */}
@@ -57,8 +57,15 @@ export default function SliceNavigator({ index, total, onChange, contourSlices, 
         <ChevronRight className="h-4 w-4" />
       </button>
 
-      <div className="w-28 text-right font-mono text-xs text-ink-2">
-        <span className="text-ink">{index + 1}</span> / {total}
+      <div className="w-28 text-right">
+        <div className="font-mono text-xs text-ink-2">
+          Слајс <span className="text-sm font-semibold text-ink">{index + 1}</span> / {total}
+        </div>
+        {contourSlices.length > 0 && (
+          <div className="mt-0.5 flex items-center justify-end gap-1 text-[10.5px] text-muted" title="Линиите на лентата ги означуваат слајдовите што имаат контура">
+            <span className="inline-block h-2.5 w-[2px]" style={{ background: color }} /> има контура
+          </div>
+        )}
       </div>
     </div>
   )

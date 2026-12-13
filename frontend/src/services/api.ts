@@ -45,7 +45,7 @@ export async function fetchSliceMap(scanId: string, slices: SliceInfo[]): Promis
   const backendIndex = new Map(uids.map((u, i) => [u, i]))
   const toBackend = slices.map((s) => backendIndex.get(s.sopUid) ?? -1)
   if (!toBackend.some((i) => i >= 0)) {
-    throw new Error('None of the slices on the backend match the local files. Re-upload the series.')
+    throw new Error('Слајдовите на серверот не одговараат на локалните фајлови. Качете ја серијата повторно.')
   }
   const toLocal: Array<number | undefined> = []
   toBackend.forEach((b, local) => {
@@ -110,13 +110,13 @@ export async function segmentScan(scan: Scan, organ: OrganId): Promise<Segmentat
   let seg: ApiSegmentation = data
   const started = Date.now()
   while (seg.status === 'processing') {
-    if (Date.now() - started > POLL_TIMEOUT_MS) throw new Error('Segmentation is taking too long. Try again later.')
+    if (Date.now() - started > POLL_TIMEOUT_MS) throw new Error('Генерирањето трае премногу долго. Обидете се повторно подоцна.')
     await sleep(POLL_INTERVAL_MS)
     const found = (await fetchScanContours(scan.scanId)).segmentations.find((s) => s.organ === organ)
-    if (!found) throw new Error('The segmentation disappeared from the backend.')
+    if (!found) throw new Error('Резултатот исчезна од серверот. Обидете се повторно.')
     seg = found
   }
-  if (seg.status === 'failed') throw new Error(seg.error ?? 'Segmentation failed on the backend.')
+  if (seg.status === 'failed') throw new Error(seg.error ?? 'Генерирањето не успеа на серверот.')
   return fromApi(seg, scan.scanId, scan.sliceMap)
 }
 

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { AlertCircle, FileUp, FolderOpen, Loader2, X } from 'lucide-react'
+import { AlertCircle, FileUp, FolderOpen, Loader2, Upload, X } from 'lucide-react'
 import type { Scan } from '../types'
 import { fetchSliceMap, uploadScan } from '../services/api'
 import { parseDicomFiles, type ParsedSeries } from '../utils/dicom'
@@ -114,7 +114,7 @@ export default function FileUpload({ onUploaded }: Props) {
               <FileUp className="h-7 w-7" />
             </div>
             <div className="font-semibold">Повлечете DICOM фајлови или папка тука</div>
-            <div className="text-[13px] text-muted">CT серија (.dcm), повеќе фајлови</div>
+            <div className="text-[13px] text-muted">CT серија (.dcm), повеќе фајлови.</div>
             <div className="mt-2 flex flex-wrap justify-center gap-2">
               <button className="btn btn-primary" onClick={() => filesInput.current?.click()}>
                 <FileUp className="h-4 w-4" /> Избери фајлови
@@ -150,32 +150,32 @@ export default function FileUpload({ onUploaded }: Props) {
             <dl className="mb-5 grid grid-cols-3 gap-2 text-center">
               <div className="rounded-lg border border-line bg-panel-2 p-2.5">
                 <dd className="font-mono text-base">{series.slices.length}</dd>
-                <dt className="text-[11px] text-muted">slices</dt>
+                <dt className="text-[11px] text-muted">слајдови</dt>
               </div>
               <div className="rounded-lg border border-line bg-panel-2 p-2.5">
                 <dd className="font-mono text-base">
                   {series.geometry.columns}×{series.geometry.rows}
                 </dd>
-                <dt className="text-[11px] text-muted">matrix</dt>
+                <dt className="text-[11px] text-muted">димензии</dt>
               </div>
               <div className="rounded-lg border border-line bg-panel-2 p-2.5">
                 <dd className="font-mono text-base">{series.geometry.sliceSpacing.toFixed(1)} mm</dd>
-                <dt className="text-[11px] text-muted">spacing</dt>
+                <dt className="text-[11px] text-muted">дебелина на слајд</dt>
               </div>
             </dl>
             {series.issues.duplicatesRemoved > 0 && (
               <p className="mb-2 text-[12.5px] text-warn">
-                {series.issues.duplicatesRemoved} duplicate slice(s) were removed and will not be uploaded.
+                {series.issues.duplicatesRemoved} дупликат слајс(ови) се отстранети и нема да се качат.
               </p>
             )}
             {series.issues.missingSlices > 0 && (
               <p className="mb-2 text-[12.5px] text-warn">
-                About {series.issues.missingSlices} slice(s) are missing in {series.issues.gaps.length} place(s). You can still
-                contour; the volume bridges the gaps and the gaps are marked on the slice bar.
+                Недостасуваат околу {series.issues.missingSlices} слајс(ови) на {series.issues.gaps.length} место(а). Можете да продолжите:
+                волуменот ги премостува празнините, а тие се означени на лентата со слајдови.
               </p>
             )}
             {series.skipped > 0 && (
-              <p className="mb-4 text-[12.5px] text-warn">{series.skipped} file(s) were ignored (not DICOM or a different series).</p>
+              <p className="mb-4 text-[12.5px] text-warn">{series.skipped} фајл(ови) се занемарени (не се DICOM или се од друга серија).</p>
             )}
 
             {phase === 'uploading' ? (
@@ -190,7 +190,7 @@ export default function FileUpload({ onUploaded }: Props) {
               </div>
             ) : (
               <button className="btn btn-primary w-full py-2.5" onClick={upload}>
-                Upload &amp; open viewer
+                <Upload className="h-4 w-4" /> Качи и отвори
               </button>
             )}
           </div>
