@@ -7,6 +7,9 @@ const SHAPES: Record<OrganId, { cx: number; cy: number; rx: number; ry: number; 
   heart: { cx: 0.54, cy: 0.56, rx: 0.12, ry: 0.11, z0: 0.35, z1: 0.75, taper: true },
   esophagus: { cx: 0.5, cy: 0.6, rx: 0.025, ry: 0.02, z0: 0.05, z1: 0.95, taper: false },
   spinal_cord: { cx: 0.5, cy: 0.72, rx: 0.02, ry: 0.02, z0: 0.0, z1: 1.0, taper: false },
+  brain: { cx: 0.5, cy: 0.45, rx: 0.3, ry: 0.34, z0: 0.85, z1: 1.0, taper: true },
+  kidney_left: { cx: 0.64, cy: 0.64, rx: 0.06, ry: 0.09, z0: 0.12, z1: 0.38, taper: true },
+  kidney_right: { cx: 0.36, cy: 0.64, rx: 0.06, ry: 0.09, z0: 0.12, z1: 0.38, taper: true },
 }
 
 /** Fake "AI result" so the whole UI can be developed without the backend (VITE_USE_MOCK=true). */

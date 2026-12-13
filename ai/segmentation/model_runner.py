@@ -15,6 +15,9 @@ ORGANS = {
     "heart": ["heart"],
     "spinal_cord": ["spinal_cord"],
     "esophagus": ["esophagus"],
+    "brain": ["brain"],
+    "kidney_left": ["kidney_left"],
+    "kidney_right": ["kidney_right"],
 }
 ALL_CLASSES = [c for classes in ORGANS.values() for c in classes]
 

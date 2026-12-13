@@ -51,3 +51,11 @@ class Contour(Base):
     slice_index: Mapped[int]
     coordinates: Mapped[list] = mapped_column(JSON)  # [[x, y], ...] во пиксели
     status: Mapped[str]  # generated | edited | approved
+
+class InsightReview(Base):
+    """Одлуките на лекарот за AI проценката на пациентот (одобри/одбиј по ставка)."""
+    __tablename__ = "insight_reviews"
+    scan_id: Mapped[str] = mapped_column(ForeignKey("scans.id"), primary_key=True)
+    fingerprint: Mapped[str]  # на која анализа се однесуваат одлуките
+    decisions: Mapped[dict] = mapped_column(JSON)  # {"age": "approved", "history:0": "denied", ...}
+    updated_at: Mapped[datetime] = mapped_column(default=_now, onupdate=_now)

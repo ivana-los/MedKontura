@@ -1,7 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, Loader2, RefreshCw, Sparkles, X } from 'lucide-react'
+import { AlertCircle, Check, Loader2, RefreshCw, RotateCcw, Sparkles, X } from 'lucide-react'
 import { fetchInsights, runInsights, type InsightEstimate, type PatientInsights } from '../services/api'
+import {
+  loadReview,
+  predictionKeys,
+  saveReview,
+  summarize,
+  type Decision,
+  type Decisions,
+} from '../services/insightReview'
 import { getErrorMessage } from '../utils/errors'
 
 const CONFIDENCE: Record<InsightEstimate['confidence'], { label: string; cls: string }> = {
@@ -10,16 +18,78 @@ const CONFIDENCE: Record<InsightEstimate['confidence'], { label: string; cls: st
   high: { label: 'висока сигурност', cls: 'border-accent/50 text-accent' },
 }
 
-function Card({ label, e }: { label: string; e: InsightEstimate }) {
+/** Approve / deny for one AI prediction. Clicking the active button again clears the decision. */
+function DecisionButtons({
+  label,
+  decision,
+  onDecide,
+}: {
+  label: string
+  decision?: Decision
+  onDecide: (d: Decision | null) => void
+}) {
+  const base = 'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11.5px] font-medium transition-colors'
+  return (
+    <div className="flex shrink-0 gap-1.5" role="group" aria-label={`Одлука за: ${label}`}>
+      <button
+        type="button"
+        aria-pressed={decision === 'approved'}
+        onClick={() => onDecide(decision === 'approved' ? null : 'approved')}
+        className={`${base} ${
+          decision === 'approved'
+            ? 'border-accent bg-accent/15 text-accent'
+            : 'border-line text-ink-2 hover:border-accent/60 hover:text-accent'
+        }`}
+      >
+        <Check className="h-3.5 w-3.5" /> Одобри
+      </button>
+      <button
+        type="button"
+        aria-pressed={decision === 'denied'}
+        onClick={() => onDecide(decision === 'denied' ? null : 'denied')}
+        className={`${base} ${
+          decision === 'denied'
+            ? 'border-danger bg-danger/10 text-danger'
+            : 'border-line text-ink-2 hover:border-danger/60 hover:text-danger'
+        }`}
+      >
+        <X className="h-3.5 w-3.5" /> Одбиј
+      </button>
+    </div>
+  )
+}
+
+const frameFor = (d?: Decision) =>
+  d === 'approved' ? 'border-accent/60' : d === 'denied' ? 'border-danger/50' : 'border-line'
+
+function Card({
+  label,
+  e,
+  decision,
+  onDecide,
+}: {
+  label: string
+  e: InsightEstimate
+  decision?: Decision
+  onDecide: (d: Decision | null) => void
+}) {
   const c = CONFIDENCE[e.confidence]
   return (
-    <div className="rounded-xl border border-line bg-panel-2 p-4">
+    <div className={`rounded-xl border bg-panel-2 p-4 ${frameFor(decision)}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{label}</div>
         <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] ${c.cls}`}>{c.label}</span>
       </div>
-      <div className="mt-2 text-xl font-semibold leading-snug text-ink">{e.value}</div>
+      <div className={`mt-2 text-xl font-semibold leading-snug text-ink ${decision === 'denied' ? 'line-through opacity-60' : ''}`}>
+        {e.value}
+      </div>
       {e.basis && <p className="mt-2 text-[12.5px] leading-relaxed text-ink-2">{e.basis}</p>}
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
+        <span className="text-[11.5px] text-muted">
+          {decision === 'approved' ? 'Одобрено од лекар' : decision === 'denied' ? 'Одбиено од лекар' : 'Чека одлука'}
+        </span>
+        <DecisionButtons label={label} decision={decision} onDecide={onDecide} />
+      </div>
     </div>
   )
 }
@@ -34,6 +104,11 @@ export default function PatientInsightsPanel({ scanId }: { scanId: string }) {
   const [data, setData] = useState<PatientInsights | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Decisions belong to one specific analysis (`data`). Until the doctor changes something, they are
+  // read from storage; after that, the edited copy (tagged with the analysis it belongs to) is used.
+  const stored = useMemo(() => (data ? loadReview(scanId, data) : {}), [scanId, data])
+  const [edited, setEdited] = useState<{ data: PatientInsights | null; decisions: Decisions }>({ data: null, decisions: {} })
+  const decisions = edited.data === data ? edited.decisions : stored
 
   useEffect(() => {
     let alive = true
@@ -72,6 +147,25 @@ export default function PatientInsightsPanel({ scanId }: { scanId: string }) {
     }
   }
 
+  const applyDecisions = (next: Decisions) => {
+    if (!data) return
+    setEdited({ data, decisions: next })
+    saveReview(scanId, data, next)
+  }
+  const decide = (key: string, d: Decision | null) => {
+    const next = { ...decisions }
+    if (d) next[key] = d
+    else delete next[key]
+    applyDecisions(next)
+  }
+  const decideRemaining = (d: Decision) => {
+    if (!data) return
+    const next = { ...decisions }
+    for (const k of predictionKeys(data)) if (!next[k]) next[k] = d
+    applyDecisions(next)
+  }
+  const review = data ? summarize(data, decisions) : null
+
   const dialog = (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
@@ -89,7 +183,7 @@ export default function PatientInsightsPanel({ scanId }: { scanId: string }) {
           </span>
           <div className="min-w-0 flex-1">
             <h2 id="insights-title" className="text-base font-bold">AI проценка на пациентот</h2>
-            <p className="text-[12px] text-muted">Проценка од CT сликата. Не е дијагноза.</p>
+            <p className="text-[12px] text-muted">Проценка од CT сликата. Не е дијагноза. Лекарот ја одобрува или одбива секоја ставка.</p>
           </div>
           <button className="btn !px-2" onClick={() => setOpen(false)} aria-label="Затвори">
             <X className="h-4 w-4" />
@@ -124,11 +218,33 @@ export default function PatientInsightsPanel({ scanId }: { scanId: string }) {
                   Пробен резултат (LLM_MOCK). Не е вистинска анализа.
                 </p>
               )}
+              {review && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel-2 px-4 py-3">
+                  <div className="text-[12.5px]">
+                    <div className="font-semibold">Преглед од лекар</div>
+                    <div className="text-muted">
+                      <span className="text-accent">{review.approved} одобрени</span> ·{' '}
+                      <span className="text-danger">{review.denied} одбиени</span> · {review.pending} чекаат одлука
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button className="btn !py-1.5" disabled={review.pending === 0} onClick={() => decideRemaining('approved')}>
+                      <Check className="h-4 w-4" /> Одобри ги преостанатите
+                    </button>
+                    <button className="btn btn-danger !py-1.5" disabled={review.pending === 0} onClick={() => decideRemaining('denied')}>
+                      <X className="h-4 w-4" /> Одбиј ги преостанатите
+                    </button>
+                    <button className="btn !py-1.5" disabled={review.pending === review.total} onClick={() => applyDecisions({})}>
+                      <RotateCcw className="h-4 w-4" /> Врати
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
-                <Card label="Возраст" e={data.age} />
-                <Card label="Пол" e={data.sex} />
-                <Card label="Пушач" e={data.smoking} />
-                <Card label="Телесна градба" e={data.body_habitus} />
+                <Card label="Возраст" e={data.age} decision={decisions.age} onDecide={(d) => decide('age', d)} />
+                <Card label="Пол" e={data.sex} decision={decisions.sex} onDecide={(d) => decide('sex', d)} />
+                <Card label="Пушач" e={data.smoking} decision={decisions.smoking} onDecide={(d) => decide('smoking', d)} />
+                <Card label="Телесна градба" e={data.body_habitus} decision={decisions.body_habitus} onDecide={(d) => decide('body_habitus', d)} />
               </div>
 
               {data.health_history.length > 0 && (
@@ -136,9 +252,15 @@ export default function PatientInsightsPanel({ scanId }: { scanId: string }) {
                   <h3 className="section-title">Можна здравствена историја</h3>
                   <ul className="space-y-2">
                     {data.health_history.map((h, i) => (
-                      <li key={i} className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-[13px]">
-                        <span className="font-semibold">{h.finding}</span>
-                        {h.note && <span className="text-ink-2">: {h.note}</span>}
+                      <li
+                        key={i}
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-panel-2 px-3 py-2 text-[13px] ${frameFor(decisions[`history:${i}`])}`}
+                      >
+                        <span className={decisions[`history:${i}`] === 'denied' ? 'line-through opacity-60' : ''}>
+                          <span className="font-semibold">{h.finding}</span>
+                          {h.note && <span className="text-ink-2">: {h.note}</span>}
+                        </span>
+                        <DecisionButtons label={h.finding} decision={decisions[`history:${i}`]} onDecide={(d) => decide(`history:${i}`, d)} />
                       </li>
                     ))}
                   </ul>
@@ -148,11 +270,19 @@ export default function PatientInsightsPanel({ scanId }: { scanId: string }) {
               {data.summary && (
                 <section>
                   <h3 className="section-title">Резиме</h3>
-                  <p className="text-[13.5px] leading-relaxed text-ink">{data.summary}</p>
+                  <div className={`rounded-xl border bg-panel-2 p-4 ${frameFor(decisions.summary)}`}>
+                    <p className={`text-[13.5px] leading-relaxed text-ink ${decisions.summary === 'denied' ? 'line-through opacity-60' : ''}`}>
+                      {data.summary}
+                    </p>
+                    <div className="mt-3 flex justify-end border-t border-line pt-3">
+                      <DecisionButtons label="Резиме" decision={decisions.summary} onDecide={(d) => decide('summary', d)} />
+                    </div>
+                  </div>
                 </section>
               )}
               {data.limitations && <p className="text-[12px] text-muted">Ограничувања: {data.limitations}</p>}
               <p className="rounded-lg border border-warn/40 px-3 py-2 text-[12px] text-warn">{data.disclaimer}</p>
+              <p className="text-[11.5px] text-muted">Одлуките на лекарот се зачувани само во овој прелистувач и важат за оваа анализа.</p>
             </>
           )}
         </div>
@@ -183,11 +313,28 @@ export default function PatientInsightsPanel({ scanId }: { scanId: string }) {
         <span className="flex-1">AI проценка на пациентот</span>
         {busy && <Loader2 className="h-4 w-4 animate-spin" />}
       </button>
-      {data && (
+      {data && review && (
         <dl className="mt-2 space-y-0.5 px-1 text-[12px]">
-          <div className="flex justify-between gap-2"><dt className="text-muted">Возраст</dt><dd>{data.age.value}</dd></div>
-          <div className="flex justify-between gap-2"><dt className="text-muted">Пол</dt><dd>{data.sex.value}</dd></div>
-          <div className="flex justify-between gap-2"><dt className="text-muted">Пушач</dt><dd className="text-right">{data.smoking.value}</dd></div>
+          {(
+            [
+              ['age', 'Возраст', data.age.value],
+              ['sex', 'Пол', data.sex.value],
+              ['smoking', 'Пушач', data.smoking.value],
+            ] as const
+          ).map(([key, label, value]) => (
+            <div key={key} className="flex justify-between gap-2">
+              <dt className="text-muted">{label}</dt>
+              <dd className={`flex items-center gap-1 text-right ${decisions[key] === 'denied' ? 'line-through opacity-60' : ''}`}>
+                {decisions[key] === 'approved' && <Check className="h-3 w-3 text-accent" aria-label="Одобрено" />}
+                {decisions[key] === 'denied' && <X className="h-3 w-3 text-danger" aria-label="Одбиено" />}
+                {value}
+              </dd>
+            </div>
+          ))}
+          <div className="pt-1 text-[11.5px] text-muted">
+            Лекар: <span className="text-accent">{review.approved} одобрени</span> ·{' '}
+            <span className="text-danger">{review.denied} одбиени</span> · {review.pending} чекаат
+          </div>
         </dl>
       )}
       {open && createPortal(dialog, document.body)}

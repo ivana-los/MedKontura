@@ -1,5 +1,14 @@
 /** Organ identifiers - must match the backend contract exactly. */
-export const ORGAN_IDS = ['left_lung', 'right_lung', 'heart', 'esophagus', 'spinal_cord'] as const
+export const ORGAN_IDS = [
+  'left_lung',
+  'right_lung',
+  'heart',
+  'esophagus',
+  'spinal_cord',
+  'brain',
+  'kidney_left',
+  'kidney_right',
+] as const
 export type OrganId = (typeof ORGAN_IDS)[number]
 
 /** A point in IMAGE pixel space: [column, row] (not screen pixels). */

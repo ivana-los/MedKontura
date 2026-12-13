@@ -26,6 +26,14 @@ def test_empty_folder_is_rejected(tmp_path):
         read_dicom_series(str(tmp_path))
 
 
+def test_brain_and_kidneys_are_registered():
+    from ai.segmentation.model_runner import ALL_CLASSES, ORGANS
+    assert ORGANS["brain"] == ["brain"]
+    assert ORGANS["kidney_left"] == ["kidney_left"]
+    assert ORGANS["kidney_right"] == ["kidney_right"]
+    assert {"brain", "kidney_left", "kidney_right"} <= set(ALL_CLASSES)
+
+
 def test_unknown_organ():
     assert generate_segmentation("x", "tumor")["status"] == "error"
 

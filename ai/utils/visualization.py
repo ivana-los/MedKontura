@@ -14,7 +14,12 @@ def save_overlay(scan_path: str, result: dict, out_png: str = "overlay.png", n: 
     if not slices:
         raise ValueError("No contours to show")
     picks = [slices[int((i + 0.5) * len(slices) / n)] for i in range(n)]
-    window = (-600, 1500) if "lung" in result["organ"] else (40, 400)
+    if "lung" in result["organ"]:
+        window = (-600, 1500)
+    elif result["organ"] == "brain":
+        window = (40, 80)       # narrow brain window
+    else:
+        window = (40, 400)
 
     fig, axes = plt.subplots(2, (n + 1) // 2, figsize=(15, 10))
     for ax in axes.flat:

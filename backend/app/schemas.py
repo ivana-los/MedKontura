@@ -1,9 +1,10 @@
 """Pydantic шеми: ова е API договорот со frontend-от."""
+import re
 from datetime import datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, model_validator, field_validator
 
 
 class Organ(str, Enum):
@@ -12,6 +13,9 @@ class Organ(str, Enum):
     heart = "heart"
     esophagus = "esophagus"
     spinal_cord = "spinal_cord"
+    brain = "brain"
+    kidney_left = "kidney_left"
+    kidney_right = "kidney_right"
 
 
 Point = tuple[float, float]
@@ -90,3 +94,21 @@ class ContourUpdate(BaseModel):
         if self.points is None and self.status is None:
             raise ValueError("Испрати points или status")
         return self
+_REVIEW_KEY = re.compile(r"^(age|sex|smoking|body_habitus|summary|history:\d{1,3})$")
+
+
+class InsightReviewIn(BaseModel):
+    fingerprint: str = Field(min_length=1, max_length=64)
+    decisions: dict[str, Literal["approved", "denied"]]
+
+    @field_validator("decisions")
+    @classmethod
+    def known_keys(cls, v):
+        for key in v:
+            if not _REVIEW_KEY.fullmatch(key):
+                raise ValueError(f"Непознат клуч: {key}")
+        return v
+
+
+class InsightReviewOut(InsightReviewIn):
+    updated_at: datetime
